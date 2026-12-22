@@ -91,7 +91,7 @@ const getRes = page => page.evaluate(() => window.__goseki.st.res);
     ['empty', Buffer.alloc(0), /大きさが違う/],
   ];
   const noChar = Buffer.from(sys); noChar[4] = 0; noChar[5] = 0; noChar[6] = 0;
-  cases.push(['no_character', noChar, /キャラ枠が全部空/]);
+  cases.push(['no_character', noChar, /セーブデータ1〜3が全部空/]);
   for (const [label, buf, re] of cases) {
     const f = path.join(TMP, 'bad_' + label);
     fs.writeFileSync(f, buf);

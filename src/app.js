@@ -30,10 +30,10 @@
       const buf = new Uint8Array(await file.arrayBuffer());
       const slots = C.readSlots(buf);
       const used = slots.filter(s => s.used);
-      if (!used.length) throw new C.GosekiError('キャラ枠が全部空いてる（キャラがいない）みたい。キャラのいるセーブの system を入れてね。');
+      if (!used.length) throw new C.GosekiError('セーブデータ1〜3が全部空いてる（キャラがいない）みたい。キャラのいるセーブの system を入れてね。');
       st.bytes = buf; st.slots = slots;
       const sel = $('charsel');
-      sel.innerHTML = slots.map(s => `<option value="${s.n}"${s.used ? '' : ' disabled'}>枠${s.n}：${s.used ? esc(s.name || '（名前なし）') + ' HR' + s.hr : '（空き）'}</option>`).join('');
+      sel.innerHTML = slots.map(s => `<option value="${s.n}"${s.used ? '' : ' disabled'}>セーブデータ${s.n}：${s.used ? esc(s.name || '（名前なし）') + ' HR' + s.hr : '（空き）'}</option>`).join('');
       $('charsel-wrap').hidden = used.length < 2;
       selectSlot(slots[0].used ? 1 : used[0].n);
     } catch (e) {
@@ -47,10 +47,10 @@
     try {
       const slot = st.slots[n - 1];
       const charms = C.readCharms(st.bytes, slot, DATA);
-      if (!charms.length) throw new C.GosekiError(`キャラ枠${n}の装備ボックスに護石が1個もなかった。`);
+      if (!charms.length) throw new C.GosekiError(`セーブデータ${n}の装備ボックスに護石が1個もなかった。`);
       st.slot = slot; st.charms = charms;
       $('charsel').value = String(n);
-      $('charinfo').textContent = `枠${n}：${slot.name || '（名前なし）'}（HR${slot.hr}）`;
+      $('charinfo').textContent = `セーブデータ${n}：${slot.name || '（名前なし）'}（HR${slot.hr}）`;
       setupHr(slot.hr);
       setupNew();
       st.x = new Set();

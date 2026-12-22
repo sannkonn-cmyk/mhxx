@@ -36,8 +36,8 @@ const GosekiCore = (() => {
   }
 
   function readCharms(bytes, slot, DATA) {
-    if (!slot.used) throw new GosekiError(`キャラ枠${slot.n}は空いてる（使われてない）みたい。キャラのいる枠を選んでね。`);
-    if (!slot.ok) throw new GosekiError(`キャラ枠${slot.n}の位置情報がおかしくて読めなかった。systemが壊れてないか確認してね。`);
+    if (!slot.used) throw new GosekiError(`セーブデータ${slot.n}は空いてる（使われてない）みたい。キャラのいるセーブデータを選んでね。`);
+    if (!slot.ok) throw new GosekiError(`セーブデータ${slot.n}の位置情報がおかしくて読めなかった。systemが壊れてないか確認してね。`);
     const charms = [];
     const nSkill = DATA.skills.length, nKind = DATA.kinds.length;
     for (let i = 0; i < BOX_COUNT; i++) {

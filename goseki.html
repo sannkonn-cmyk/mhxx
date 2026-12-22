@@ -173,8 +173,8 @@ const GosekiCore = (() => {
   }
 
   function readCharms(bytes, slot, DATA) {
-    if (!slot.used) throw new GosekiError(`キャラ枠${slot.n}は空いてる（使われてない）みたい。キャラのいる枠を選んでね。`);
-    if (!slot.ok) throw new GosekiError(`キャラ枠${slot.n}の位置情報がおかしくて読めなかった。systemが壊れてないか確認してね。`);
+    if (!slot.used) throw new GosekiError(`セーブデータ${slot.n}は空いてる（使われてない）みたい。キャラのいるセーブデータを選んでね。`);
+    if (!slot.ok) throw new GosekiError(`セーブデータ${slot.n}の位置情報がおかしくて読めなかった。systemが壊れてないか確認してね。`);
     const charms = [];
     const nSkill = DATA.skills.length, nKind = DATA.kinds.length;
     for (let i = 0; i < BOX_COUNT; i++) {
@@ -392,10 +392,10 @@ if (typeof module !== 'undefined') module.exports = GosekiCore;
       const buf = new Uint8Array(await file.arrayBuffer());
       const slots = C.readSlots(buf);
       const used = slots.filter(s => s.used);
-      if (!used.length) throw new C.GosekiError('キャラ枠が全部空いてる（キャラがいない）みたい。キャラのいるセーブの system を入れてね。');
+      if (!used.length) throw new C.GosekiError('セーブデータ1〜3が全部空いてる（キャラがいない）みたい。キャラのいるセーブの system を入れてね。');
       st.bytes = buf; st.slots = slots;
       const sel = $('charsel');
-      sel.innerHTML = slots.map(s => `<option value="${s.n}"${s.used ? '' : ' disabled'}>枠${s.n}：${s.used ? esc(s.name || '（名前なし）') + ' HR' + s.hr : '（空き）'}</option>`).join('');
+      sel.innerHTML = slots.map(s => `<option value="${s.n}"${s.used ? '' : ' disabled'}>セーブデータ${s.n}：${s.used ? esc(s.name || '（名前なし）') + ' HR' + s.hr : '（空き）'}</option>`).join('');
       $('charsel-wrap').hidden = used.length < 2;
       selectSlot(slots[0].used ? 1 : used[0].n);
     } catch (e) {
@@ -409,10 +409,10 @@ if (typeof module !== 'undefined') module.exports = GosekiCore;
     try {
       const slot = st.slots[n - 1];
       const charms = C.readCharms(st.bytes, slot, DATA);
-      if (!charms.length) throw new C.GosekiError(`キャラ枠${n}の装備ボックスに護石が1個もなかった。`);
+      if (!charms.length) throw new C.GosekiError(`セーブデータ${n}の装備ボックスに護石が1個もなかった。`);
       st.slot = slot; st.charms = charms;
       $('charsel').value = String(n);
-      $('charinfo').textContent = `枠${n}：${slot.name || '（名前なし）'}（HR${slot.hr}）`;
+      $('charinfo').textContent = `セーブデータ${n}：${slot.name || '（名前なし）'}（HR${slot.hr}）`;
       setupHr(slot.hr);
       setupNew();
       st.x = new Set();
