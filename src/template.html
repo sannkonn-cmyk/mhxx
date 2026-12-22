@@ -34,6 +34,7 @@
   <div class="warn">⚠ 装備中・マイセットで使っている護石は見分けられない。「いらない」でも、<b>売る前にゲーム内で確認</b>してね。</div>
 
   <section id="summary" class="summary"></section>
+  <p class="note">ゲームで売った・マカ錬金に入れた護石は、行の「処分済みに」を押すと、無いものとして判定し直して CHARM.csv からも外すよ。印はブラウザに覚えておいて、system を取り直してその護石がなくなっていれば自然に消える。</p>
 
   <section id="newbar" class="newbar">
     <span id="newinfo"></span>
@@ -43,13 +44,13 @@
   <div class="cols">
     <section class="list">
       <div class="filters">
-        <label>判定 <select id="fj"><option value="">すべて</option><option>いらない</option><option>キープ</option><option>残す</option></select></label>
+        <label>判定 <select id="fj"><option value="">すべて</option><option>いらない</option><option>キープ</option><option>残す</option><option>処分済み</option></select></label>
         <label>スキル <select id="fs"><option value="">すべて</option></select></label>
         <label><input type="checkbox" id="fnew"> NEWだけ</label>
         <span id="shown" class="muted"></span>
       </div>
       <table id="tbl">
-        <thead><tr><th>判定</th><th>種類</th><th>スロ</th><th>スキル</th><th>場所</th><th>理由</th><th>勝っている護石</th></tr></thead>
+        <thead><tr><th>判定</th><th>種類</th><th>スロ</th><th>スキル</th><th>場所</th><th>理由</th><th>勝っている護石</th><th>処分</th></tr></thead>
         <tbody></tbody>
       </table>
     </section>

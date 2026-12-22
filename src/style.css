@@ -64,3 +64,6 @@ td.num { text-align: right; white-space: nowrap; }
 #sktbl tr.x td { color: var(--muted); }
 #sktbl tr.x td.sn { text-decoration: line-through; }
 td.nw { white-space: nowrap; }
+.j-処分済み { color: #666; background: #e6e6e6; }
+tr.gone td { color: #999; background: #f3f3f3; }
+tr.gone td:nth-child(4) span { text-decoration: line-through; }

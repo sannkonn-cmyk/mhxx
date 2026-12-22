@@ -188,6 +188,57 @@ const getRes = page => page.evaluate(() => window.__goseki.st.res);
     await ctx.close();
   }
 
+  console.log('\n[処分済み（売却・マカ錬金）]');
+  {
+    const ctx = await browser.newContext({ acceptDownloads: true });
+    const page = await ctx.newPage();
+    await page.goto(HTML);
+    await page.evaluate(() => { delete window.showSaveFilePicker; });
+    const load = async (f, n) => {
+      await page.setInputFiles('#sysfile', f);
+      await page.waitForSelector('#main', { state: 'visible' });
+      await page.waitForFunction(k => window.__goseki.st.charms.length === k, n);
+    };
+    await load(T('system'), 167);
+    await setHr(page, 7);
+    // 「いらない」に勝っている護石なども含むよう、いくつか選ぶ
+    const charms = await page.evaluate(() => window.__goseki.st.charms.map(c => c.i));
+    const pick = charms.filter((_, k) => k % 11 === 3);
+    // 1個は画面のボタンで、残りはまとめて
+    await page.click(`#tbl button[data-gone="${pick[0]}"]`);
+    await page.evaluate(ids => ids.forEach(i => window.__goseki.toggleGone(i)), pick.slice(1));
+    const res = await getRes(page);
+    const live = res.filter(r => r.j !== '処分済み').map(flat);
+    // 処分した護石をセーブから消した system を作り、参照実装で判定させる
+    const cut = Buffer.from(sys);
+    const base = cut.readUInt32LE(0x10);
+    pick.forEach(i => { cut[base + 0x62EE + 36 * i] = 0; });
+    const cf = path.join(TMP, 'system_cut'); fs.writeFileSync(cf, cut);
+    const ref = pyRef(cf, 7, []);
+    const d = live.filter((r, k) => r.join(',') !== (ref[k] || []).join(','));
+    ok(live.length === 167 - pick.length && d.length === 0, `${pick.length}個を処分済み → 残りの判定が参照実装と一致（違い${d.length}件）`);
+    ok(res.filter(r => r.j === '処分済み').length === pick.length, '処分済みは一覧に灰色で残る');
+    ok(await page.$$eval('#tbl tbody tr.gone', t => t.length) === pick.length, `灰色の行 ${pick.length}行`);
+    const [dl] = await Promise.all([page.waitForEvent('download'), page.click('#savecsv')]);
+    const p = path.join(TMP, 'cut_CHARM.csv'); await dl.saveAs(p);
+    const refOut = fs.mkdtempSync(path.join(TMP, 'py-'));
+    execFileSync('python3', ['-I', path.join(ROOT, 'reference', 'goseki_ref.py'), cf, refOut], { stdio: 'pipe' });
+    ok(Buffer.compare(fs.readFileSync(p), fs.readFileSync(path.join(refOut, 'CHARM.csv'))) === 0, 'CHARM.csv からも外れている（参照実装とバイト一致）');
+    // 戻す
+    await page.click(`#tbl button[data-gone="${pick[0]}"]`);
+    ok(await page.evaluate(() => window.__goseki.st.gone.size) === pick.length - 1, '「戻す」で1個戻る');
+    // 閉じて開き直しても覚えている
+    await page.reload();
+    await load(T('system'), 167);
+    ok(await page.evaluate(() => window.__goseki.st.gone.size) === pick.length - 1, '開き直しても処分済みを覚えている');
+    // system を取り直して（処分した護石が消えて）いれば、印は自然に消える
+    await load(cf, 167 - pick.length);
+    ok(await page.evaluate(() => window.__goseki.st.gone.size) === 0, '取り直した system では印が消える');
+    await load(T('system'), 167);
+    ok(await page.evaluate(() => window.__goseki.st.gone.size) === 0, 'その後に古い system を入れても印は戻らない');
+    await ctx.close();
+  }
+
   await browser.close();
   console.log(fail ? `\n${fail}件 NG` : '\nぜんぶ OK');
   process.exit(fail ? 1 : 0);

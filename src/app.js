@@ -7,6 +7,7 @@
   const st = {
     bytes: null, slots: [], slot: null, charms: [], hr: 7, x: new Set(),
     res: [], newIds: new Set(), baseline: null, baselineLabel: '', storageOk: true,
+    gone: new Set(), // 売却・マカ錬金で処分済みにした護石の i
   };
 
   // ---- localStorage（file:// では使えないことがあるので全部 try/catch）----
@@ -53,6 +54,7 @@
       $('charinfo').textContent = `セーブデータ${n}：${slot.name || '（名前なし）'}（HR${slot.hr}）`;
       setupHr(slot.hr);
       setupNew();
+      setupGone();
       st.x = new Set();
       $('main').hidden = false;
       rejudge();
@@ -104,9 +106,35 @@
     }
   }
 
+  // ---- 処分済み（売却・マカ錬金）----
+  // 印は「場所と中身」の組で覚える。取り直した system にその護石がもうなければ、印は自然に消える
+  const goneKey = () => `goseki.v1.gone.slot${st.slot.n}`;
+  const goneId = c => `${c.i}|${C.charmKey(c)}`;
+  function setupGone() {
+    const saved = new Set(store.get(goneKey()) || []);
+    st.gone = new Set(st.charms.filter(c => saved.has(goneId(c))).map(c => c.i));
+    saveGone();
+  }
+  function saveGone() {
+    store.set(goneKey(), st.charms.filter(c => st.gone.has(c.i)).map(goneId));
+  }
+  function toggleGone(i) {
+    if (st.gone.has(i)) st.gone.delete(i); else st.gone.add(i);
+    saveGone();
+    rejudge();
+  }
+  const live = () => st.charms.filter(c => !st.gone.has(c.i));
+
   // ---- 判定と表示 ----
+  // 処分済みの護石は無いものとして判定し、一覧の最後に灰色で出す
   function rejudge() {
-    st.res = C.judgeAll(st.charms, DATA, { hr: st.hr, x: st.x });
+    const res = C.judgeAll(live(), DATA, { hr: st.hr, x: st.x });
+    for (const c of st.charms) {
+      if (!st.gone.has(c.i)) continue;
+      res.push({ j: '処分済み', kind: c.kind, slot: c.slot, S: c.S, why: '売却・マカ錬金で処分済み', rule: 'gone',
+        other: '', page: Math.floor(c.i / 100) + 1, no: c.i % 100 + 1, i: c.i, deco: c.deco });
+    }
+    st.res = res;
     render();
   }
 
@@ -119,11 +147,13 @@
 
   function render() {
     updateNewInfo();
-    const cnt = { '残す': 0, 'キープ': 0, 'いらない': 0 };
+    const cnt = { '残す': 0, 'キープ': 0, 'いらない': 0, '処分済み': 0 };
     for (const r of st.res) cnt[r.j]++;
     $('summary').innerHTML =
-      `<span class="chip">護石 <b>${st.res.length}</b>個</span>` +
+      `<span class="chip">護石 <b>${st.res.length - cnt['処分済み']}</b>個</span>` +
       ['いらない', 'キープ', '残す'].map(j => `<span class="chip"><span class="j j-${j}">${j}</span> <b>${cnt[j]}</b></span>`).join('') +
+      (cnt['処分済み'] ? `<span class="chip"><span class="j j-処分済み">処分済み</span> <b>${cnt['処分済み']}</b>（判定と CHARM.csv から外してる）</span>` : '') +
+      (cnt['処分済み'] && !st.storageOk ? '<span class="chip">⚠ このブラウザでは処分済みの印を覚えられないので、閉じると消えるよ</span>' : '') +
       (st.x.size ? `<span class="chip">× ${st.x.size}スキル</span>` : '');
 
     // スキルの絞り込み候補（手持ちに出てくるスキル）
@@ -137,7 +167,8 @@
     $('tbl').tBodies[0].innerHTML = rows.map(r => {
       let why = esc(r.why);
       if (r.rule === 'deco') why += '<span class="sub">※装飾品のおまけのマイナスは計算に入れていない</span>';
-      return `<tr>
+      const gone = r.j === '処分済み';
+      return `<tr class="${gone ? 'gone' : ''}">
         <td><span class="j j-${r.j}">${r.j}</span>${st.newIds.has(r.i) ? '<span class="new">NEW</span>' : ''}</td>
         <td class="nw">${esc(r.kind)}</td>
         <td class="num">${r.slot}</td>
@@ -145,10 +176,11 @@
         <td class="num">${r.page}ページ ${r.no}番</td>
         <td class="why">${why}</td>
         <td class="other">${esc(r.other)}</td>
+        <td><button class="small" data-gone="${r.i}" title="${gone ? '処分済みの印を外して、判定に戻す' : 'ゲームで売った・マカ錬金に入れたので、無いものとして扱う'}">${gone ? '戻す' : '処分済みに'}</button></td>
       </tr>`;
     }).join('');
 
-    const sum = C.skillSummary(st.charms, DATA);
+    const sum = C.skillSummary(live(), DATA);
     $('sktbl').tBodies[0].innerHTML = sum.map(({ s, n, max }) => `<tr class="${st.x.has(s) ? 'x' : ''}">
         <td><input type="checkbox" data-s="${esc(s)}"${st.x.has(s) ? ' checked' : ''}></td>
         <td class="sn">${esc(s)}</td><td class="num">${n}</td><td class="num">+${max}</td></tr>`).join('');
@@ -157,7 +189,7 @@
   // ---- CHARM.csv の保存 ----
   async function saveCsv() {
     let bytes;
-    try { bytes = C.encodeSjis(C.charmCsvText(st.charms), DATA); }
+    try { bytes = C.encodeSjis(C.charmCsvText(live()), DATA); }
     catch (e) { alert(e.message); return; }
     if (window.showSaveFilePicker) {
       try {
@@ -192,8 +224,12 @@
     if (e.target.checked) st.x.add(s); else st.x.delete(s);
     rejudge();
   });
+  $('tbl').addEventListener('click', e => {
+    const b = e.target.closest('button[data-gone]'); if (!b) return;
+    toggleGone(Number(b.dataset.gone));
+  });
   $('clearx').addEventListener('click', () => { st.x.clear(); rejudge(); });
 
   // 動作確認用
-  window.__goseki = { st, rejudge };
+  window.__goseki = { st, rejudge, toggleGone };
 })();
