@@ -1,0 +1,605 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>護石仕分けツール（MHXX）</title>
+<style>
+:root {
+  --bg: #f7f6f2; --fg: #222; --muted: #777; --line: #ddd;
+  --keep: #2f6f3e; --keepbg: #e5f2e8;
+  --hold: #8a6100; --holdbg: #fff3d6;
+  --drop: #a12b2b; --dropbg: #fbe3e3;
+  --accent: #2b5ea1;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; padding: 16px 20px 40px; background: var(--bg); color: var(--fg);
+  font-family: "Yu Gothic UI", "Meiryo", "Hiragino Sans", "Noto Sans JP", sans-serif; font-size: 14px;
+}
+h1 { margin: 0 0 4px; font-size: 22px; }
+h1 small { font-size: 13px; color: var(--muted); font-weight: normal; }
+h2 { font-size: 16px; margin: 0 0 6px; }
+code { background: #eceae3; padding: 0 4px; border-radius: 3px; }
+.lead { margin: 0 0 12px; }
+.muted { color: var(--muted); }
+.note { color: var(--muted); font-size: 12px; margin: 4px 0 10px; }
+.drop {
+  display: flex; gap: 12px; align-items: center; flex-wrap: wrap;
+  border: 2px dashed #bbb; border-radius: 8px; padding: 14px; background: #fff;
+}
+.drop.over { border-color: var(--accent); background: #eef4fc; }
+.filebtn, button {
+  display: inline-block; cursor: pointer; border: 1px solid #aaa; border-radius: 6px;
+  padding: 6px 12px; background: #fff; font: inherit;
+}
+.filebtn:hover, button:hover { background: #f0f0f0; }
+.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+.primary:hover { background: #244f88; }
+.small { padding: 3px 8px; font-size: 12px; }
+.error {
+  margin: 12px 0; padding: 12px 14px; border-radius: 6px;
+  background: var(--dropbg); color: var(--drop); border: 1px solid #e3b4b4; font-weight: bold; white-space: pre-wrap;
+}
+.warn { margin: 8px 0; padding: 8px 12px; background: var(--holdbg); border: 1px solid #ecd59a; border-radius: 6px; }
+.bar { display: flex; gap: 14px; align-items: center; flex-wrap: wrap; margin: 14px 0 0; }
+.summary { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
+.chip { padding: 4px 10px; border-radius: 999px; background: #fff; border: 1px solid var(--line); }
+.chip b { font-size: 16px; }
+.newbar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: 0 0 10px; font-size: 13px; }
+.cols { display: flex; gap: 16px; align-items: flex-start; }
+.list { flex: 1; min-width: 0; }
+.skills { width: 290px; flex: none; position: sticky; top: 8px; max-height: calc(100vh - 16px); overflow: auto;
+  background: #fff; border: 1px solid var(--line); border-radius: 8px; padding: 10px; }
+@media (max-width: 900px) { .cols { flex-direction: column; } .skills { width: 100%; position: static; max-height: none; } }
+.filters { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
+table { border-collapse: collapse; width: 100%; background: #fff; }
+th, td { border-bottom: 1px solid var(--line); padding: 5px 6px; text-align: left; vertical-align: top; }
+th { background: #efede6; position: sticky; top: 0; font-weight: bold; font-size: 12px; white-space: nowrap; }
+td.num { text-align: right; white-space: nowrap; }
+.j { font-weight: bold; white-space: nowrap; padding: 1px 8px; border-radius: 4px; display: inline-block; }
+.j-残す { color: var(--keep); background: var(--keepbg); }
+.j-キープ { color: var(--hold); background: var(--holdbg); }
+.j-いらない { color: var(--drop); background: var(--dropbg); }
+.new { display: inline-block; margin-left: 4px; padding: 0 5px; border-radius: 3px; background: #d33; color: #fff; font-size: 11px; font-weight: bold; }
+.neg { color: var(--drop); }
+.xs { text-decoration: line-through; color: var(--muted); }
+.why { font-size: 12px; }
+.sub { display: block; color: var(--muted); font-size: 11px; }
+.other { font-size: 12px; color: #444; }
+#sktbl td, #sktbl th { padding: 3px 5px; }
+#sktbl tr.x td { color: var(--muted); }
+#sktbl tr.x td.sn { text-decoration: line-through; }
+td.nw { white-space: nowrap; }
+.j-処分済み { color: #666; background: #e6e6e6; }
+tr.gone td { color: #999; background: #f3f3f3; }
+tr.gone td:nth-child(4) span { text-decoration: line-through; }
+
+</style>
+</head>
+<body>
+<header>
+  <h1>護石仕分けツール <small>MHXX 3DS版</small></h1>
+  <p class="lead">Checkpointでバックアップした <code>system</code> を入れると、頑シミュ用の <code>CHARM.csv</code> と仕分け一覧ができるよ。<code>system</code> は読むだけで、書き換えないよ。</p>
+</header>
+
+<section id="drop" class="drop">
+  <label class="filebtn">system を選ぶ<input type="file" id="sysfile" hidden></label>
+  <span>またはここにドラッグ＆ドロップ</span>
+  <span id="filename" class="muted"></span>
+</section>
+
+<div id="error" class="error" hidden></div>
+
+<main id="main" hidden>
+  <section class="bar">
+    <span id="charsel-wrap" hidden>キャラ <select id="charsel"></select></span>
+    <span id="charinfo"></span>
+    <label>装飾品を作れる範囲 <select id="hrsel"></select></label>
+    <button id="savecsv" class="primary">CHARM.csv を保存</button>
+  </section>
+  <p class="note">頑シミュのフォルダにある <code>CHARM.csv</code> に上書きしてね（Shift JIS・CRLF、セーブ内の順）。装飾品の範囲は「村★9までの装飾品＋選んだHRまでの装飾品」。</p>
+
+  <div class="warn">⚠ 装備中・マイセットで使っている護石は見分けられない。「いらない」でも、<b>売る前にゲーム内で確認</b>してね。</div>
+
+  <section id="summary" class="summary"></section>
+  <p class="note">ゲームで売った・マカ錬金に入れた護石は、行の「処分済みに」を押すと、無いものとして判定し直して CHARM.csv からも外すよ。印はブラウザに覚えておいて、system を取り直してその護石がなくなっていれば自然に消える。</p>
+
+  <section id="newbar" class="newbar">
+    <span id="newinfo"></span>
+    <label class="filebtn small">前回の CHARM.csv と比べる<input type="file" id="prevfile" accept=".csv" hidden></label>
+  </section>
+
+  <div class="cols">
+    <section class="list">
+      <div class="filters">
+        <label>判定 <select id="fj"><option value="">すべて</option><option>いらない</option><option>キープ</option><option>残す</option><option>処分済み</option></select></label>
+        <label>スキル <select id="fs"><option value="">すべて</option></select></label>
+        <label><input type="checkbox" id="fnew"> NEWだけ</label>
+        <span id="shown" class="muted"></span>
+      </div>
+      <table id="tbl">
+        <thead><tr><th>判定</th><th>種類</th><th>スロ</th><th>スキル</th><th>場所</th><th>理由</th><th>勝っている護石</th><th>処分</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </section>
+    <aside class="skills">
+      <h2>スキル一覧</h2>
+      <p class="note">使わないスキルに × をつけると、その場で判定し直すよ。×のスキルは「残す」の理由に数えない（装飾品がはまっている護石は残す）。</p>
+      <button id="clearx" class="small">× を全部外す</button>
+      <table id="sktbl">
+        <thead><tr><th>×</th><th>スキル</th><th>個数</th><th>最高</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </aside>
+  </div>
+</main>
+
+<script>
+const DATA = {"skills":["毒","麻痺","睡眠","気絶","聴覚保護","風圧","耐震","だるま","耐暑","耐寒","寒冷適応","炎熱適応","盗み無効","対防御DOWN","狂撃耐性","細菌学","裂傷","攻撃","防御","体力","火耐性","水耐性","雷耐性","氷耐性","龍耐性","属性耐性","火属性攻撃","水属性攻撃","雷属性攻撃","氷属性攻撃","龍属性攻撃","属性攻撃","特殊攻撃","研ぎ師","匠","斬れ味","剣術","研磨術","鈍器","抜刀会心","抜刀減気","納刀","納刀研磨","刃鱗","装填速度","反動","精密射撃","通常弾強化","貫通弾強化","散弾強化","重撃弾強化","通常弾追加","貫通弾追加","散弾追加","榴弾追加","拡散弾追加","毒瓶追加","麻痺瓶追加","睡眠瓶追加","強撃瓶追加","属強瓶追加","接撃瓶追加","減気瓶追加","爆破瓶追加","速射","射法","装填数","変則射撃","弾薬節約","達人","痛撃","連撃","特殊会心","属性会心","会心強化","裏会心","溜め短縮","スタミナ","体術","気力回復","走行継続","回避性能","回避距離","泡沫","ガード性能","ガード強化","KO","減気攻撃","笛","砲術","重撃","爆弾強化","本気","闘魂","無傷","チャンス","龍気","底力","逆境","逆上","窮地","根性","気配","采配","号令","乗り","跳躍","無心","我慢","ＳＰ延長","千里眼","観察眼","狩人","運搬","加護","英雄の盾","回復量","回復速度","効果持続","広域","腹減り","食いしん坊","食事","節食","肉食","茸食","野草知識","調合成功率","調合数","高速設置","採取","ハチミツ","護石王","気まぐれ","運気","剥ぎ取り","捕獲","ベルナ","ココット","ポッケ","ユクモ","龍識船","飛行酒場","紅兜","大雪主","矛砕","岩穿","紫毒姫","宝纏","白疾風","隻眼","黒炎王","金雷公","荒鉤爪","燼滅刃","朧隠","鎧裂","天眼","青電主","銀嶺","鏖魔","真・紅兜","真・大雪主","真・矛砕","真・岩穿","真・紫毒姫","真・宝纏","真・白疾風","真・隻眼","真・黒炎王","真・金雷公","真・荒鉤爪","真・燼滅刃","真・朧隠","真・鎧裂","真・天眼","真・青電主","真・銀嶺","真・鏖魔","北辰納豆流","斬術","食欲","職工","剛腕","祈願","裏稼業","刀匠","射手","状態耐性","怒","回避術","居合","頑強","剛撃","盾持","潔癖","増幅","護石収集","強欲","対鋼龍","対霞龍","対炎龍","秘術","護石強化"],"kinds":["兵士の護石","闘士の護石","騎士の護石","城塞の護石","女王の護石","王の護石","龍の護石","英雄の護石","伝説の護石","天の護石"],"decos":[{"name":"耐毒珠【１】","slot":1,"hr":2,"vil":3,"sk":[["毒",1],["気絶",-1]]},{"name":"耐毒珠【２】","slot":2,"hr":2,"vil":3,"sk":[["毒",3],["気絶",-1]]},{"name":"耐麻珠【１】","slot":1,"hr":1,"vil":2,"sk":[["麻痺",1],["毒",-1]]},{"name":"耐麻珠【２】","slot":2,"hr":2,"vil":3,"sk":[["麻痺",3],["毒",-1]]},{"name":"耐眠珠【１】","slot":1,"hr":2,"vil":4,"sk":[["睡眠",1],["だるま",-1]]},{"name":"耐眠珠【２】","slot":2,"hr":2,"vil":4,"sk":[["睡眠",3],["だるま",-1]]},{"name":"耐絶珠【１】","slot":1,"hr":1,"vil":2,"sk":[["気絶",1],["麻痺",-1]]},{"name":"制絶珠【１】","slot":1,"hr":2,"vil":3,"sk":[["気絶",2]]},{"name":"防音珠【１】","slot":1,"hr":2,"vil":4,"sk":[["聴覚保護",1],["加護",-1]]},{"name":"防音珠【３】","slot":3,"hr":8,"vil":99,"sk":[["聴覚保護",4],["加護",-2]]},{"name":"防風珠【１】","slot":1,"hr":3,"vil":6,"sk":[["風圧",1],["運気",-1]]},{"name":"防風珠【２】","slot":2,"hr":4,"vil":99,"sk":[["風圧",3],["運気",-1]]},{"name":"耐震珠【１】","slot":1,"hr":1,"vil":3,"sk":[["耐震",1],["睡眠",-1]]},{"name":"抗震珠【１】","slot":1,"hr":2,"vil":3,"sk":[["耐震",2]]},{"name":"耐達磨珠【１】","slot":1,"hr":1,"vil":2,"sk":[["だるま",1],["睡眠",-1]]},{"name":"抗達磨珠【１】","slot":1,"hr":3,"vil":4,"sk":[["だるま",2]]},{"name":"耐暑珠【１】","slot":1,"hr":1,"vil":2,"sk":[["耐暑",2]]},{"name":"耐寒珠【１】","slot":1,"hr":1,"vil":2,"sk":[["耐寒",2]]},{"name":"北風珠【１】","slot":1,"hr":6,"vil":9,"sk":[["寒冷適応",1],["耐暑",-1]]},{"name":"北風珠【３】","slot":3,"hr":11,"vil":99,"sk":[["寒冷適応",4],["耐暑",-2]]},{"name":"南風珠【１】","slot":1,"hr":6,"vil":9,"sk":[["炎熱適応",1],["耐寒",-1]]},{"name":"南風珠【３】","slot":3,"hr":12,"vil":99,"sk":[["炎熱適応",4],["耐寒",-2]]},{"name":"耐盗珠【１】","slot":1,"hr":1,"vil":2,"sk":[["盗み無効",2]]},{"name":"耐防珠【１】","slot":1,"hr":1,"vil":2,"sk":[["対防御DOWN",2]]},{"name":"抗狂珠【１】","slot":1,"hr":3,"vil":6,"sk":[["狂撃耐性",1],["回避性能",-1]]},{"name":"抗狂珠【３】","slot":3,"hr":6,"vil":9,"sk":[["狂撃耐性",5],["回避性能",-1]]},{"name":"菌学珠【１】","slot":1,"hr":2,"vil":4,"sk":[["細菌学",1],["気配",-1]]},{"name":"菌究珠【１】","slot":1,"hr":7,"vil":10,"sk":[["細菌学",2]]},{"name":"抗傷珠【１】","slot":1,"hr":2,"vil":4,"sk":[["裂傷",2]]},{"name":"攻撃珠【１】","slot":1,"hr":1,"vil":2,"sk":[["攻撃",1],["防御",-1]]},{"name":"攻撃珠【２】","slot":2,"hr":2,"vil":4,"sk":[["攻撃",3],["防御",-1]]},{"name":"攻撃珠【３】","slot":3,"hr":6,"vil":9,"sk":[["攻撃",5],["防御",-1]]},{"name":"防御珠【１】","slot":1,"hr":1,"vil":3,"sk":[["防御",1],["攻撃",-1]]},{"name":"防御珠【２】","slot":2,"hr":3,"vil":5,"sk":[["防御",3],["攻撃",-1]]},{"name":"体力珠【１】","slot":1,"hr":1,"vil":2,"sk":[["体力",2]]},{"name":"耐火珠【１】","slot":1,"hr":1,"vil":2,"sk":[["火耐性",1],["水耐性",-1]]},{"name":"制火珠【１】","slot":1,"hr":2,"vil":3,"sk":[["火耐性",2]]},{"name":"耐水珠【１】","slot":1,"hr":1,"vil":2,"sk":[["水耐性",1],["雷耐性",-1]]},{"name":"制水珠【１】","slot":1,"hr":2,"vil":3,"sk":[["水耐性",2]]},{"name":"耐雷珠【１】","slot":1,"hr":1,"vil":2,"sk":[["雷耐性",1],["氷耐性",-1]]},{"name":"制雷珠【１】","slot":1,"hr":2,"vil":3,"sk":[["雷耐性",2]]},{"name":"耐氷珠【１】","slot":1,"hr":1,"vil":2,"sk":[["氷耐性",1],["火耐性",-1]]},{"name":"制氷珠【１】","slot":1,"hr":2,"vil":4,"sk":[["氷耐性",2]]},{"name":"耐龍珠【１】","slot":1,"hr":3,"vil":4,"sk":[["龍耐性",1],["毒",-1]]},{"name":"制龍珠【１】","slot":1,"hr":4,"vil":7,"sk":[["龍耐性",2]]},{"name":"属耐珠【１】","slot":1,"hr":6,"vil":9,"sk":[["属性耐性",1],["体力",-1]]},{"name":"属耐珠【３】","slot":3,"hr":8,"vil":99,"sk":[["属性耐性",4],["体力",-2]]},{"name":"火炎珠【１】","slot":1,"hr":2,"vil":4,"sk":[["火属性攻撃",1],["水属性攻撃",-1]]},{"name":"火炎珠【２】","slot":2,"hr":5,"vil":8,"sk":[["火属性攻撃",3],["水属性攻撃",-1]]},{"name":"流水珠【１】","slot":1,"hr":2,"vil":3,"sk":[["水属性攻撃",1],["雷属性攻撃",-1]]},{"name":"流水珠【２】","slot":2,"hr":6,"vil":9,"sk":[["水属性攻撃",3],["雷属性攻撃",-1]]},{"name":"雷光珠【１】","slot":1,"hr":2,"vil":3,"sk":[["雷属性攻撃",1],["氷属性攻撃",-1]]},{"name":"雷光珠【２】","slot":2,"hr":6,"vil":9,"sk":[["雷属性攻撃",3],["氷属性攻撃",-1]]},{"name":"氷結珠【１】","slot":1,"hr":2,"vil":3,"sk":[["氷属性攻撃",1],["火属性攻撃",-1]]},{"name":"氷結珠【２】","slot":2,"hr":5,"vil":8,"sk":[["氷属性攻撃",3],["火属性攻撃",-1]]},{"name":"破龍珠【１】","slot":1,"hr":3,"vil":6,"sk":[["龍属性攻撃",1],["特殊攻撃",-1]]},{"name":"破龍珠【２】","slot":2,"hr":6,"vil":9,"sk":[["龍属性攻撃",3],["特殊攻撃",-1]]},{"name":"属攻珠【１】","slot":1,"hr":6,"vil":9,"sk":[["属性攻撃",1],["特殊攻撃",-1]]},{"name":"属攻珠【３】","slot":3,"hr":8,"vil":99,"sk":[["属性攻撃",4],["特殊攻撃",-2]]},{"name":"特攻珠【１】","slot":1,"hr":2,"vil":3,"sk":[["特殊攻撃",1],["属性攻撃",-1]]},{"name":"特攻珠【２】","slot":2,"hr":5,"vil":8,"sk":[["特殊攻撃",3],["属性攻撃",-1]]},{"name":"研磨珠【１】","slot":1,"hr":1,"vil":2,"sk":[["研ぎ師",2]]},{"name":"匠珠【１】","slot":1,"hr":3,"vil":99,"sk":[["匠",1],["斬れ味",-1]]},{"name":"匠珠【３】","slot":3,"hr":8,"vil":99,"sk":[["匠",4],["斬れ味",-2]]},{"name":"斬鉄珠【１】","slot":1,"hr":3,"vil":6,"sk":[["斬れ味",1],["匠",-1]]},{"name":"斬鉄珠【３】","slot":3,"hr":5,"vil":8,"sk":[["斬れ味",4],["匠",-2]]},{"name":"剣豪珠【１】","slot":1,"hr":2,"vil":5,"sk":[["剣術",1],["匠",-1]]},{"name":"剣豪珠【３】","slot":3,"hr":6,"vil":9,"sk":[["剣術",4],["匠",-2]]},{"name":"剛刃珠【１】","slot":1,"hr":4,"vil":7,"sk":[["研磨術",1],["研ぎ師",-1]]},{"name":"剛刃珠【３】","slot":3,"hr":8,"vil":99,"sk":[["研磨術",4],["研ぎ師",-2]]},{"name":"鈍器珠【１】","slot":1,"hr":4,"vil":7,"sk":[["鈍器",1],["攻撃",-1]]},{"name":"鈍器珠【２】","slot":2,"hr":8,"vil":99,"sk":[["鈍器",3],["攻撃",-2]]},{"name":"抜刀珠【１】","slot":1,"hr":3,"vil":6,"sk":[["抜刀会心",1],["達人",-1]]},{"name":"抜刀珠【２】","slot":2,"hr":7,"vil":10,"sk":[["抜刀会心",3],["達人",-1]]},{"name":"抜打珠【１】","slot":1,"hr":3,"vil":5,"sk":[["抜刀減気",1],["斬れ味",-1]]},{"name":"抜打珠【３】","slot":3,"hr":5,"vil":8,"sk":[["抜刀減気",4],["斬れ味",-2]]},{"name":"速納珠【１】","slot":1,"hr":2,"vil":3,"sk":[["納刀",1],["研ぎ師",-1]]},{"name":"速納珠【２】","slot":2,"hr":4,"vil":7,"sk":[["納刀",3],["研ぎ師",-1]]},{"name":"納研珠【１】","slot":1,"hr":5,"vil":8,"sk":[["納刀研磨",2],["納刀",-1]]},{"name":"刃鱗珠【１】","slot":1,"hr":12,"vil":99,"sk":[["刃鱗",1]]},{"name":"刃鱗珠【３】","slot":3,"hr":12,"vil":99,"sk":[["刃鱗",4]]},{"name":"早填珠【１】","slot":1,"hr":3,"vil":4,"sk":[["装填速度",1],["反動",-1]]},{"name":"早填珠【２】","slot":2,"hr":2,"vil":4,"sk":[["装填速度",3],["反動",-1]]},{"name":"抑反珠【１】","slot":1,"hr":2,"vil":3,"sk":[["反動",1],["装填速度",-1]]},{"name":"抑反珠【３】","slot":3,"hr":6,"vil":9,"sk":[["反動",4],["装填速度",-2]]},{"name":"点射珠【１】","slot":1,"hr":1,"vil":2,"sk":[["精密射撃",2]]},{"name":"強弾珠【１】","slot":1,"hr":3,"vil":6,"sk":[["通常弾強化",1],["反動",-1]]},{"name":"強弾珠【３】","slot":3,"hr":7,"vil":10,"sk":[["通常弾強化",4],["反動",-2]]},{"name":"貫通珠【１】","slot":1,"hr":3,"vil":5,"sk":[["貫通弾強化",1],["反動",-1]]},{"name":"貫通珠【３】","slot":3,"hr":6,"vil":9,"sk":[["貫通弾強化",4],["反動",-2]]},{"name":"散弾珠【１】","slot":1,"hr":2,"vil":3,"sk":[["散弾強化",1],["反動",-1]]},{"name":"散弾珠【３】","slot":3,"hr":6,"vil":9,"sk":[["散弾強化",4],["反動",-2]]},{"name":"重弾珠【１】","slot":1,"hr":3,"vil":5,"sk":[["重撃弾強化",1],["反動",-1]]},{"name":"重弾珠【３】","slot":3,"hr":6,"vil":9,"sk":[["重撃弾強化",4],["反動",-2]]},{"name":"加弾珠【１】","slot":1,"hr":1,"vil":2,"sk":[["通常弾追加",1],["装填速度",-1]]},{"name":"加弾珠【２】","slot":2,"hr":3,"vil":5,"sk":[["通常弾追加",3],["装填速度",-1]]},{"name":"加貫珠【１】","slot":1,"hr":3,"vil":4,"sk":[["貫通弾追加",2]]},{"name":"加散珠【１】","slot":1,"hr":2,"vil":3,"sk":[["散弾追加",2]]},{"name":"加榴珠【１】","slot":1,"hr":3,"vil":5,"sk":[["榴弾追加",2]]},{"name":"加拡珠【１】","slot":1,"hr":3,"vil":5,"sk":[["拡散弾追加",1],["装填速度",-1]]},{"name":"加拡珠【３】","slot":3,"hr":9,"vil":99,"sk":[["拡散弾追加",4],["装填速度",-2]]},{"name":"毒瓶珠【１】","slot":1,"hr":2,"vil":3,"sk":[["毒瓶追加",2]]},{"name":"痺瓶珠【１】","slot":1,"hr":2,"vil":3,"sk":[["麻痺瓶追加",1],["攻撃",-1]]},{"name":"痺瓶珠【２】","slot":2,"hr":6,"vil":9,"sk":[["麻痺瓶追加",3],["攻撃",-1]]},{"name":"眠瓶珠【１】","slot":1,"hr":2,"vil":4,"sk":[["睡眠瓶追加",2]]},{"name":"強瓶珠【１】","slot":1,"hr":2,"vil":3,"sk":[["強撃瓶追加",1],["達人",-1]]},{"name":"強瓶珠【２】","slot":2,"hr":6,"vil":9,"sk":[["強撃瓶追加",3],["達人",-1]]},{"name":"属瓶珠【１】","slot":1,"hr":2,"vil":3,"sk":[["属強瓶追加",1],["特殊攻撃",-1]]},{"name":"属瓶珠【２】","slot":2,"hr":6,"vil":9,"sk":[["属強瓶追加",3],["特殊攻撃",-1]]},{"name":"接瓶珠【１】","slot":1,"hr":2,"vil":3,"sk":[["接撃瓶追加",2]]},{"name":"減瓶珠【１】","slot":1,"hr":2,"vil":3,"sk":[["減気瓶追加",2]]},{"name":"爆瓶珠【１】","slot":1,"hr":4,"vil":7,"sk":[["爆破瓶追加",2]]},{"name":"速射珠【１】","slot":1,"hr":3,"vil":6,"sk":[["速射",1],["装填速度",-1]]},{"name":"速射珠【３】","slot":3,"hr":8,"vil":99,"sk":[["速射",4],["装填速度",-2]]},{"name":"射法珠【１】","slot":1,"hr":4,"vil":7,"sk":[["射法",1],["装填数",-1]]},{"name":"射法珠【２】","slot":2,"hr":7,"vil":10,"sk":[["射法",3],["装填数",-1]]},{"name":"装填珠【１】","slot":1,"hr":6,"vil":10,"sk":[["装填数",1],["装填速度",-1]]},{"name":"装填珠【３】","slot":3,"hr":8,"vil":99,"sk":[["装填数",4],["装填速度",-2]]},{"name":"変射珠【１】","slot":1,"hr":4,"vil":7,"sk":[["変則射撃",2]]},{"name":"節弾珠【１】","slot":1,"hr":2,"vil":3,"sk":[["弾薬節約",1],["精密射撃",-1]]},{"name":"節弾珠【２】","slot":2,"hr":5,"vil":8,"sk":[["弾薬節約",3],["精密射撃",-1]]},{"name":"達人珠【１】","slot":1,"hr":1,"vil":2,"sk":[["達人",1],["龍耐性",-1]]},{"name":"達人珠【２】","slot":2,"hr":2,"vil":4,"sk":[["達人",3],["龍耐性",-1]]},{"name":"達人珠【３】","slot":3,"hr":8,"vil":99,"sk":[["達人",5],["龍耐性",-1]]},{"name":"痛撃珠【１】","slot":1,"hr":3,"vil":5,"sk":[["痛撃",1],["体力",-1]]},{"name":"痛撃珠【３】","slot":3,"hr":8,"vil":99,"sk":[["痛撃",4],["体力",-2]]},{"name":"連撃珠【１】","slot":1,"hr":6,"vil":9,"sk":[["連撃",1],["加護",-1]]},{"name":"連撃珠【３】","slot":3,"hr":8,"vil":99,"sk":[["連撃",4],["加護",-2]]},{"name":"特会珠【１】","slot":1,"hr":2,"vil":4,"sk":[["特殊会心",1],["攻撃",-1]]},{"name":"特会珠【２】","slot":2,"hr":5,"vil":8,"sk":[["特殊会心",3],["攻撃",-1]]},{"name":"属会珠【１】","slot":1,"hr":3,"vil":5,"sk":[["属性会心",1],["攻撃",-1]]},{"name":"属会珠【２】","slot":2,"hr":8,"vil":99,"sk":[["属性会心",3],["攻撃",-1]]},{"name":"会心珠【１】","slot":1,"hr":6,"vil":99,"sk":[["会心強化",1],["攻撃",-1]]},{"name":"会心珠【３】","slot":3,"hr":10,"vil":99,"sk":[["会心強化",4],["攻撃",-2]]},{"name":"裏会心珠【１】","slot":1,"hr":11,"vil":99,"sk":[["裏会心",1],["攻撃",-1]]},{"name":"裏会心珠【３】","slot":3,"hr":12,"vil":99,"sk":[["裏会心",4],["攻撃",-2]]},{"name":"短縮珠【１】","slot":1,"hr":2,"vil":3,"sk":[["溜め短縮",1],["体術",-1]]},{"name":"短縮珠【３】","slot":3,"hr":6,"vil":10,"sk":[["溜め短縮",4],["体術",-2]]},{"name":"強走珠【１】","slot":1,"hr":2,"vil":3,"sk":[["スタミナ",1],["腹減り",-1]]},{"name":"強走珠【３】","slot":3,"hr":8,"vil":99,"sk":[["スタミナ",4],["腹減り",-2]]},{"name":"体術珠【１】","slot":1,"hr":2,"vil":3,"sk":[["体術",1],["スタミナ",-1]]},{"name":"体術珠【２】","slot":2,"hr":5,"vil":8,"sk":[["体術",3],["スタミナ",-1]]},{"name":"早気珠【１】","slot":1,"hr":3,"vil":6,"sk":[["気力回復",1],["回避性能",-1]]},{"name":"早気珠【２】","slot":2,"hr":6,"vil":9,"sk":[["気力回復",3],["回避性能",-1]]},{"name":"走継珠【１】","slot":1,"hr":6,"vil":9,"sk":[["走行継続",1],["体術",-1]]},{"name":"走継珠【２】","slot":2,"hr":11,"vil":99,"sk":[["走行継続",3],["体術",-1]]},{"name":"回避珠【１】","slot":1,"hr":2,"vil":3,"sk":[["回避性能",1],["体力",-1]]},{"name":"回避珠【２】","slot":2,"hr":6,"vil":9,"sk":[["回避性能",3],["体力",-1]]},{"name":"跳躍珠【１】","slot":1,"hr":2,"vil":4,"sk":[["回避距離",1],["体力",-1]]},{"name":"跳躍珠【３】","slot":3,"hr":10,"vil":99,"sk":[["回避距離",4],["体力",-2]]},{"name":"泡沫珠【１】","slot":1,"hr":6,"vil":9,"sk":[["泡沫",1],["気力回復",-1]]},{"name":"泡沫珠【３】","slot":3,"hr":11,"vil":99,"sk":[["泡沫",4],["気力回復",-2]]},{"name":"鉄壁珠【１】","slot":1,"hr":2,"vil":3,"sk":[["ガード性能",1],["体術",-1]]},{"name":"鉄壁珠【２】","slot":2,"hr":3,"vil":6,"sk":[["ガード性能",3],["体術",-1]]},{"name":"強壁珠【１】","slot":1,"hr":3,"vil":4,"sk":[["ガード強化",1],["スタミナ",-1]]},{"name":"強壁珠【２】","slot":2,"hr":6,"vil":9,"sk":[["ガード強化",3],["スタミナ",-1]]},{"name":"ＫＯ珠【１】","slot":1,"hr":2,"vil":3,"sk":[["KO",1],["溜め短縮",-1]]},{"name":"ＫＯ珠【２】","slot":2,"hr":3,"vil":5,"sk":[["KO",3],["溜め短縮",-1]]},{"name":"奪気珠【１】","slot":1,"hr":2,"vil":3,"sk":[["減気攻撃",1],["スタミナ",-1]]},{"name":"奪気珠【２】","slot":2,"hr":3,"vil":5,"sk":[["減気攻撃",3],["スタミナ",-1]]},{"name":"鼓笛珠【１】","slot":1,"hr":1,"vil":2,"sk":[["笛",2]]},{"name":"砲術珠【１】","slot":1,"hr":2,"vil":3,"sk":[["砲術",2]]},{"name":"重撃珠【１】","slot":1,"hr":3,"vil":5,"sk":[["重撃",1],["達人",-1]]},{"name":"重撃珠【３】","slot":3,"hr":6,"vil":9,"sk":[["重撃",4],["達人",-2]]},{"name":"爆師珠【１】","slot":1,"hr":2,"vil":3,"sk":[["爆弾強化",2]]},{"name":"全開珠【１】","slot":1,"hr":3,"vil":6,"sk":[["本気",1],["気配",-1]]},{"name":"全開珠【２】","slot":2,"hr":8,"vil":99,"sk":[["本気",3],["気配",-1]]},{"name":"闘魂珠【１】","slot":1,"hr":3,"vil":6,"sk":[["闘魂",1],["ガード性能",-1]]},{"name":"闘魂珠【２】","slot":2,"hr":8,"vil":99,"sk":[["闘魂",3],["ガード性能",-1]]},{"name":"無傷珠【１】","slot":1,"hr":4,"vil":7,"sk":[["無傷",1],["回復速度",-1]]},{"name":"無傷珠【２】","slot":2,"hr":8,"vil":99,"sk":[["無傷",3],["回復速度",-1]]},{"name":"好機珠【１】","slot":1,"hr":8,"vil":99,"sk":[["チャンス",1],["効果持続",-1]]},{"name":"好機珠【３】","slot":3,"hr":13,"vil":99,"sk":[["チャンス",4],["効果持続",-2]]},{"name":"龍気珠【１】","slot":1,"hr":12,"vil":99,"sk":[["龍気",1],["防御",-1]]},{"name":"龍気珠【３】","slot":3,"hr":12,"vil":99,"sk":[["龍気",4],["防御",-2]]},{"name":"底力珠【１】","slot":1,"hr":2,"vil":3,"sk":[["底力",1],["加護",-1]]},{"name":"底力珠【２】","slot":2,"hr":5,"vil":8,"sk":[["底力",3],["加護",-1]]},{"name":"逆境珠【１】","slot":1,"hr":2,"vil":3,"sk":[["逆境",1],["回復量",-1]]},{"name":"逆境珠【２】","slot":2,"hr":5,"vil":99,"sk":[["逆境",3],["回復量",-1]]},{"name":"逆上珠【１】","slot":1,"hr":4,"vil":99,"sk":[["逆上",1],["体術",-1]]},{"name":"逆上珠【２】","slot":2,"hr":8,"vil":99,"sk":[["逆上",3],["体術",-1]]},{"name":"窮地珠【１】","slot":1,"hr":5,"vil":8,"sk":[["窮地",1],["毒",-1]]},{"name":"窮地珠【２】","slot":2,"hr":6,"vil":10,"sk":[["窮地",3],["毒",-1]]},{"name":"根性珠【１】","slot":1,"hr":6,"vil":10,"sk":[["根性",1],["調合成功率",-1]]},{"name":"根性珠【２】","slot":2,"hr":8,"vil":99,"sk":[["根性",3],["調合成功率",-1]]},{"name":"忍脚珠【１】","slot":1,"hr":1,"vil":2,"sk":[["気配",2]]},{"name":"采配珠【１】","slot":1,"hr":1,"vil":2,"sk":[["采配",1],["効果持続",-1]]},{"name":"名采配珠【１】","slot":1,"hr":4,"vil":7,"sk":[["采配",2]]},{"name":"号令珠【１】","slot":1,"hr":1,"vil":2,"sk":[["号令",1],["採取",-1]]},{"name":"号令珠【２】","slot":2,"hr":5,"vil":8,"sk":[["号令",3],["採取",-1]]},{"name":"乗慣珠【１】","slot":1,"hr":4,"vil":7,"sk":[["乗り",2]]},{"name":"飛燕珠【１】","slot":1,"hr":4,"vil":7,"sk":[["跳躍",2]]},{"name":"無心珠【１】","slot":1,"hr":8,"vil":99,"sk":[["無心",1],["気配",-1]]},{"name":"無心珠【３】","slot":3,"hr":12,"vil":99,"sk":[["無心",4],["気配",-2]]},{"name":"我慢珠【１】","slot":1,"hr":2,"vil":4,"sk":[["我慢",2],["無心",-1]]},{"name":"技延珠【１】","slot":1,"hr":6,"vil":99,"sk":[["ＳＰ延長",1],["無心",-1]]},{"name":"技延珠【２】","slot":2,"hr":10,"vil":99,"sk":[["ＳＰ延長",3],["無心",-1]]},{"name":"千里珠【１】","slot":1,"hr":2,"vil":4,"sk":[["千里眼",2]]},{"name":"観察珠【１】","slot":1,"hr":1,"vil":2,"sk":[["観察眼",2]]},{"name":"狩人珠【１】","slot":1,"hr":1,"vil":2,"sk":[["狩人",2]]},{"name":"運搬珠【１】","slot":1,"hr":1,"vil":3,"sk":[["運搬",2]]},{"name":"加護珠【１】","slot":1,"hr":2,"vil":4,"sk":[["加護",1]]},{"name":"神護珠【１】","slot":1,"hr":7,"vil":99,"sk":[["加護",2]]},{"name":"英雄珠【１】","slot":1,"hr":6,"vil":9,"sk":[["英雄の盾",1],["運気",-1]]},{"name":"英雄珠【３】","slot":3,"hr":7,"vil":99,"sk":[["英雄の盾",4],["運気",-2]]},{"name":"治癒珠【１】","slot":1,"hr":2,"vil":3,"sk":[["回復量",1],["回復速度",-1]]},{"name":"治癒珠【２】","slot":2,"hr":5,"vil":8,"sk":[["回復量",3],["回復速度",-1]]},{"name":"早復珠【１】","slot":1,"hr":1,"vil":2,"sk":[["回復速度",1],["食事",-1]]},{"name":"早復珠【２】","slot":2,"hr":2,"vil":3,"sk":[["回復速度",3],["食事",-1]]},{"name":"持続珠【１】","slot":1,"hr":3,"vil":4,"sk":[["効果持続",2]]},{"name":"友愛珠【１】","slot":1,"hr":1,"vil":3,"sk":[["広域",1],["気配",-1]]},{"name":"友愛珠【２】","slot":2,"hr":4,"vil":7,"sk":[["広域",3],["気配",-1]]},{"name":"無食珠【１】","slot":1,"hr":2,"vil":3,"sk":[["腹減り",2]]},{"name":"食漢珠【１】","slot":1,"hr":1,"vil":2,"sk":[["食いしん坊",2]]},{"name":"早食珠【１】","slot":1,"hr":2,"vil":3,"sk":[["食事",1],["回復量",-1]]},{"name":"早食珠【３】","slot":3,"hr":6,"vil":10,"sk":[["食事",4],["回復量",-2]]},{"name":"節食珠【１】","slot":1,"hr":4,"vil":7,"sk":[["節食",2],["気まぐれ",-1]]},{"name":"肉食珠【１】","slot":1,"hr":3,"vil":6,"sk":[["肉食",1],["腹減り",-1]]},{"name":"肉好珠【１】","slot":1,"hr":6,"vil":10,"sk":[["肉食",2]]},{"name":"茸好珠【１】","slot":1,"hr":4,"vil":7,"sk":[["茸食",2],["肉食",-1]]},{"name":"野草珠【１】","slot":1,"hr":1,"vil":2,"sk":[["野草知識",2]]},{"name":"博士珠【１】","slot":1,"hr":1,"vil":2,"sk":[["調合成功率",2]]},{"name":"弾製珠【１】","slot":1,"hr":1,"vil":2,"sk":[["調合数",2]]},{"name":"罠師珠【１】","slot":1,"hr":2,"vil":3,"sk":[["高速設置",2]]},{"name":"採取珠【１】","slot":1,"hr":1,"vil":2,"sk":[["採取",2]]},{"name":"蜜集珠【１】","slot":1,"hr":2,"vil":2,"sk":[["ハチミツ",1],["気まぐれ",-1]]},{"name":"蜜占珠【１】","slot":1,"hr":4,"vil":7,"sk":[["ハチミツ",2]]},{"name":"護石珠【１】","slot":1,"hr":7,"vil":99,"sk":[["護石王",1]]},{"name":"護石珠【３】","slot":3,"hr":12,"vil":99,"sk":[["護石王",4]]},{"name":"祝福珠【１】","slot":1,"hr":1,"vil":2,"sk":[["気まぐれ",2]]},{"name":"運気珠【１】","slot":1,"hr":4,"vil":7,"sk":[["運気",1],["気まぐれ",-1]]},{"name":"運気珠【３】","slot":3,"hr":7,"vil":99,"sk":[["運気",4],["気まぐれ",-2]]},{"name":"皮剥珠【１】","slot":1,"hr":6,"vil":10,"sk":[["剥ぎ取り",1],["運気",-1]]},{"name":"皮剥珠【３】","slot":3,"hr":8,"vil":99,"sk":[["剥ぎ取り",4],["運気",-2]]},{"name":"捕獲珠【１】","slot":1,"hr":4,"vil":7,"sk":[["捕獲",1],["運気",-1]]},{"name":"捕獲珠【３】","slot":3,"hr":8,"vil":99,"sk":[["捕獲",4],["運気",-2]]},{"name":"歴鈴珠【１】","slot":1,"hr":1,"vil":2,"sk":[["ベルナ",2]]},{"name":"始猟珠【１】","slot":1,"hr":1,"vil":3,"sk":[["ココット",2]]},{"name":"雪花珠【１】","slot":1,"hr":1,"vil":2,"sk":[["ポッケ",2]]},{"name":"仙湯珠【１】","slot":1,"hr":2,"vil":2,"sk":[["ユクモ",2]]},{"name":"識究珠【１】","slot":1,"hr":99,"vil":7,"sk":[["龍識船",2]]},{"name":"空宴珠【１】","slot":1,"hr":9,"vil":99,"sk":[["飛行酒場",2]]}],"sjis":{"い":[130,162],"ぎ":[130,172],"ぐ":[130,174],"し":[130,181],"だ":[130,190],"の":[130,204],"ま":[130,220],"み":[130,221],"め":[130,223],"り":[130,232],"る":[130,233],"れ":[130,234],"ん":[130,241],"ガ":[131,75],"ク":[131,78],"ケ":[131,80],"コ":[131,82],"ス":[131,88],"タ":[131,94],"チ":[131,96],"ッ":[131,98],"ツ":[131,99],"ト":[131,103],"ド":[131,104],"ナ":[131,105],"ハ":[131,110],"ベ":[131,120],"ポ":[131,124],"ミ":[131,126],"モ":[131,130],"ャ":[131,131],"ユ":[131,134],"ル":[131,139],"ン":[131,147],"・":[129,69],"ー":[129,91],"上":[143,227],"主":[142,229],"乗":[143,230],"事":[142,150],"人":[144,108],"令":[151,223],"会":[137,239],"伝":[147,96],"体":[145,204],"保":[149,219],"傷":[143,157],"兜":[138,149],"公":[140,246],"兵":[149,186],"冷":[151,226],"刀":[147,129],"刃":[144,110],"則":[145,165],"剛":[141,132],"剣":[140,149],"剥":[148,141],"力":[151,205],"功":[140,247],"加":[137,193],"効":[140,248],"動":[147,174],"化":[137,187],"北":[150,107],"匠":[143,160],"千":[144,231],"反":[148,189],"収":[142,251],"取":[142,230],"号":[141,134],"合":[141,135],"味":[150,161],"器":[138,237],"回":[137,241],"圧":[136,179],"地":[146,110],"坊":[150,86],"城":[143,233],"域":[136,230],"場":[143,234],"塞":[141,199],"填":[147,85],"境":[139,171],"増":[145,157],"士":[142,109],"変":[149,207],"大":[145,229],"天":[147,86],"女":[143,151],"姫":[149,80],"学":[138,119],"宝":[149,243],"密":[150,167],"寒":[138,166],"察":[142,64],"対":[145,206],"射":[142,203],"居":[139,143],"属":[145,174],"岩":[138,226],"嶺":[151,228],"工":[141,72],"師":[142,116],"常":[143,237],"幅":[149,157],"広":[141,76],"底":[146,234],"度":[147,120],"延":[137,132],"強":[139,173],"弾":[146,101],"御":[140,228],"復":[149,156],"心":[144,83],"応":[137,158],"怒":[147,123],"性":[144,171],"態":[145,212],"慢":[150,157],"成":[144,172],"我":[137,228],"手":[142,232],"抜":[148,178],"拡":[138,103],"持":[142,157],"捕":[149,223],"採":[141,204],"接":[144,218],"搬":[148,192],"撃":[140,130],"攻":[141,85],"散":[142,85],"数":[144,148],"斬":[142,97],"暑":[143,139],"朧":[158,79],"本":[150,123],"果":[137,202],"根":[141,170],"業":[139,198],"榴":[158,214],"欲":[151,126],"殊":[142,234],"毒":[147,197],"気":[139,67],"水":[144,133],"氷":[149,88],"沫":[150,151],"法":[150,64],"泡":[150,65],"流":[151,172],"減":[140,184],"溜":[151,173],"滅":[150,197],"潔":[140,137],"火":[137,206],"炎":[137,138],"無":[150,179],"熱":[148,77],"燼":[224,158],"爆":[148,154],"爪":[146,220],"特":[147,193],"状":[143,243],"狂":[139,182],"狩":[142,235],"獲":[138,108],"率":[151,166],"王":[137,164],"瓶":[149,114],"疾":[142,190],"痛":[146,201],"痺":[225,131],"癖":[149,200],"白":[148,146],"盗":[147,144],"盾":[143,130],"真":[144,94],"眠":[150,176],"眼":[138,225],"睡":[144,135],"矛":[150,181],"知":[146,109],"短":[146,90],"石":[144,206],"研":[140,164],"砕":[141,211],"砲":[150,67],"破":[148,106],"磨":[150,129],"祈":[139,70],"秘":[148,233],"稼":[137,210],"穿":[144,250],"窮":[139,135],"笛":[147,74],"節":[144,223],"精":[144,184],"約":[150,241],"紅":[141,103],"納":[148,91],"紫":[142,135],"細":[141,215],"絶":[144,226],"継":[140,112],"続":[145,177],"縮":[143,107],"纏":[147,90],"置":[146,117],"耐":[145,207],"聴":[146,174],"職":[144,69],"肉":[147,247],"能":[148,92],"腕":[152,114],"腹":[149,160],"船":[145,68],"英":[137,112],"茸":[145,249],"草":[145,144],"荒":[141,114],"菌":[139,219],"薬":[150,242],"行":[141,115],"術":[143,112],"裂":[151,244],"装":[145,149],"裏":[151,160],"覚":[138,111],"観":[138,207],"設":[144,221],"説":[144,224],"調":[146,178],"識":[142,175],"護":[140,236],"豆":[147,164],"貫":[138,209],"走":[145,150],"距":[139,151],"跳":[146,181],"躍":[150,244],"辰":[146,67],"追":[146,199],"逆":[139,116],"通":[146,202],"速":[145,172],"連":[152,65],"運":[137,94],"達":[146,66],"適":[147,75],"避":[148,240],"配":[148,122],"酒":[142,240],"采":[141,209],"里":[151,162],"重":[143,100],"野":[150,236],"量":[151,202],"金":[139,224],"鈍":[147,221],"鉤":[231,234],"銀":[139,226],"鋼":[141,124],"鎧":[138,90],"鏖":[232,81],"長":[146,183],"闘":[147,172],"防":[150,104],"隠":[137,66],"隻":[144,199],"雄":[151,89],"集":[143,87],"離":[151,163],"雪":[144,225],"雷":[151,139],"電":[147,100],"震":[144,107],"霞":[137,224],"青":[144,194],"頑":[138,230],"願":[138,232],"風":[149,151],"飛":[148,242],"食":[144,72],"騎":[139,82],"高":[141,130],"魂":[141,176],"魔":[150,130],"鱗":[151,216],"麻":[150,131],"黒":[141,149],"龍":[151,180],"Ｐ":[130,111],"Ｓ":[130,114]}};
+</script>
+<script>
+// 護石仕分けの中身（画面に依存しない部分）。reference/goseki_ref.py と同じ判定をする。
+// system は読むだけ。書き換え・書き出しはしない。
+const GosekiCore = (() => {
+  const SYSTEM_SIZE = 4726152;
+  const SLOT_BLOCK = 0x11D088;
+  const BOX = 0x62EE, ENTRY = 36, BOX_COUNT = 2000;
+  const ORDER = ['いらない', 'キープ', '残す'];
+
+  class GosekiError extends Error {}
+
+  // ---- system の読み取り ----
+  function readSlots(bytes) {
+    if (bytes.length !== SYSTEM_SIZE) {
+      throw new GosekiError(
+        `ファイルの大きさが違うよ（${bytes.length.toLocaleString()}バイト）。` +
+        `3DS日本版MHXXの system は ${SYSTEM_SIZE.toLocaleString()}バイトのはず。` +
+        'Checkpointでバックアップしたフォルダの system ファイルをそのまま入れてね。');
+    }
+    const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const slots = [];
+    for (let n = 0; n < 3; n++) {
+      const used = bytes[4 + n] === 1;
+      const base = dv.getUint32(0x10 + 4 * n, true);
+      let name = '', hr = 0, ok = used && base > 0 && base + SLOT_BLOCK <= bytes.length;
+      if (ok) {
+        const raw = bytes.subarray(base, base + 32);
+        const end = raw.indexOf(0);
+        try {
+          name = new TextDecoder('utf-8', { fatal: false }).decode(end < 0 ? raw : raw.subarray(0, end));
+        } catch (e) { name = ''; }
+        hr = dv.getUint16(base + 0x28, true);
+      }
+      slots.push({ n: n + 1, used, ok, base, name, hr });
+    }
+    return slots;
+  }
+
+  function readCharms(bytes, slot, DATA) {
+    if (!slot.used) throw new GosekiError(`セーブデータ${slot.n}は空いてる（使われてない）みたい。キャラのいるセーブデータを選んでね。`);
+    if (!slot.ok) throw new GosekiError(`セーブデータ${slot.n}の位置情報がおかしくて読めなかった。systemが壊れてないか確認してね。`);
+    const charms = [];
+    const nSkill = DATA.skills.length, nKind = DATA.kinds.length;
+    for (let i = 0; i < BOX_COUNT; i++) {
+      const o = slot.base + BOX + ENTRY * i;
+      const e = bytes.subarray(o, o + ENTRY);
+      if (e[0] !== 6) continue;
+      const pos = `${Math.floor(i / 100) + 1}ページ${i % 100 + 1}番`;
+      if (e[2] < 1 || e[2] > nKind) throw new GosekiError(`${pos}の護石の種類（${e[2]}）が分からない。読み方が合ってないかも。`);
+      const S = [];
+      for (const [a, p] of [[12, 14], [13, 15]]) {
+        if (!e[a]) continue;
+        if (e[a] > nSkill) throw new GosekiError(`${pos}の護石のスキル番号（${e[a]}）が分からない。読み方が合ってないかも。`);
+        const v = e[p] > 127 ? e[p] - 256 : e[p];
+        const name = DATA.skills[e[a] - 1];
+        const k = S.findIndex(x => x[0] === name);
+        if (k >= 0) S[k][1] = v; else S.push([name, v]);
+      }
+      if (e[16] > 3) throw new GosekiError(`${pos}の護石のスロット数（${e[16]}）がおかしい。読み方が合ってないかも。`);
+      charms.push({ i, kind: DATA.kinds[e[2] - 1], slot: e[16], S, deco: e.subarray(6, 12).some(x => x) });
+    }
+    return charms;
+  }
+
+  // ---- 装飾品の表 ----
+  // スロ数ごとに1スキルへ詰めた最大値。ok(deco) を満たす装飾品だけを使う
+  function decoTable(DATA, ok) {
+    const best = new Map();
+    for (const d of DATA.decos) {
+      if (!ok(d)) continue;
+      for (const [s, v] of d.sk) {
+        if (v > 0) {
+          const k = s + '\t' + d.slot;
+          best.set(k, Math.max(best.get(k) || 0, v));
+        }
+      }
+    }
+    const out = {};
+    for (const s of DATA.skills) {
+      const f = [0, 0, 0, 0];
+      for (let n = 1; n <= 3; n++) {
+        let m = f[n - 1];
+        for (let w = 1; w <= n; w++) m = Math.max(m, f[n - w] + (best.get(s + '\t' + w) || 0));
+        f[n] = m;
+      }
+      out[s] = f;
+    }
+    return out;
+  }
+  // HR h 以下、または村★9以下で作れる装飾品
+  const craftable = h => d => d.hr <= h || d.vil <= 9;
+
+  // ---- 判定 ----
+  const get = (c, s) => { const x = c.S.find(t => t[0] === s); return x ? x[1] : 0; };
+  const plus = c => c.S.filter(t => t[1] > 0);
+  const minus = c => c.S.filter(t => t[1] < 0);
+
+  // B が A 以上（素の値）
+  function beats(B, A) {
+    return B.slot >= A.slot &&
+      A.S.every(([s, p]) => get(B, s) >= p) &&
+      minus(B).every(([s, p]) => get(A, s) <= p);
+  }
+  // B の余ったスロに装飾品を詰めれば A の代わりになる
+  function beatsDeco(B, A, t) {
+    const rem = B.slot - A.slot;
+    if (rem <= 0) return false;
+    if (minus(B).some(([s, p]) => get(A, s) > p)) return false;
+    let use = 0;
+    for (const [s, p] of A.S) {
+      if (p < 0) continue;
+      const need = p - get(B, s);
+      if (need <= 0) continue;
+      let k = 9;
+      for (let n = 1; n <= 3; n++) if (t[s][n] >= need) { k = n; break; }
+      use += k;
+    }
+    return use <= rem;
+  }
+
+  const posOf = i => [Math.floor(i / 100) + 1, i % 100 + 1];
+  const sign = v => (v >= 0 ? '+' : '') + v;
+  const fmt = c => `${c.kind.slice(0, -3)} スロ${c.slot} ` + c.S.map(([s, p]) => s + sign(p)).join(' ');
+  const fmtPos = c => { const [pg, no] = posOf(c.i); return `${fmt(c)}（${pg}ページ${no}番）`; };
+
+  // opts: { hr: 数値, x: Set(×のスキル) }
+  function judgeAll(charms, DATA, opts) {
+    const X = opts.x || new Set();
+    const allf = decoTable(DATA, () => true);
+    const nowf = decoTable(DATA, craftable(opts.hr));
+    const res = [];
+    for (const c of charms) {
+      const solo = [], slot = [], top = [];
+      for (const [s, p] of plus(c)) {
+        if (X.has(s)) continue;
+        if (p >= 10) solo.push(s);
+        else if (p + allf[s][c.slot] >= 10) slot.push([s, p + nowf[s][c.slot] >= 10]);
+        const riv = charms.filter(o => o !== c && o.slot >= c.slot).map(o => get(o, s));
+        const mx = riv.length ? Math.max(...riv) : 0;
+        if (p > mx) top.push([s, '単独']);
+        else if (p === mx) top.push([s, 'タイ']);
+      }
+      const w = charms.filter(o => o !== c && beats(o, c) && !(beats(c, o) && o.i > c.i));
+      const wd = charms.filter(o => o !== c && beatsDeco(o, c, nowf));
+      const ws = w.filter(o => beats(c, o)), wb = w.filter(o => !ws.includes(o));
+      const pl = plus(c);
+      const allx = pl.length > 0 && pl.every(([s]) => X.has(s)) && c.slot === 0;
+
+      const R = [];
+      if (c.deco) R.push('装飾品がはまっている（使用中かも）');
+      if (solo.length) R.push('単体で発動: ' + solo.join('・'));
+      if (slot.length) R.push('スロ込みで発動: ' + slot.map(([s, n]) => s + (n ? '' : '（今は装飾品が未入手かも）')).join('・'));
+      if (top.some(t => t[1] === '単独')) R.push('手持ち最高: ' + top.filter(t => t[1] === '単独').map(t => t[0]).join('・'));
+      const tie = top.filter(t => t[1] === 'タイ').map(t => t[0]);
+      if (tie.length && !w.length && !wd.length && !allx) R.push('手持ち最高（同値あり）: ' + tie.join('・'));
+
+      let j, why, rule = '', o = [];
+      if (R.length) { j = '残す'; why = R.join(' / '); o = w; }
+      else if (wb.length) { j = 'いらない'; why = '全部負けている'; rule = 'beat'; o = wb; }
+      else if (ws.length) { j = 'いらない'; why = '全く同じ護石が別にある'; rule = 'same'; o = ws; }
+      else if (wd.length) { j = 'いらない'; why = '装飾品を詰めれば代わりになる'; rule = 'deco'; o = wd; }
+      else if (allx) { j = 'いらない'; why = 'プラスのスキルが全部×で空きスロなし'; rule = 'allx'; }
+      else { j = 'キープ'; why = 'どちらでもない'; }
+      const [pg, no] = posOf(c.i);
+      res.push({
+        j, kind: c.kind, slot: c.slot, S: c.S, why, rule,
+        other: o.length ? fmtPos(o[0]) : '', page: pg, no, i: c.i, deco: c.deco,
+      });
+    }
+    res.sort((a, b) => ORDER.indexOf(a.j) - ORDER.indexOf(b.j) || a.page - b.page || a.no - b.no);
+    return res;
+  }
+
+  // 手持ちのスキル一覧（プラスのものだけ）。並びはスキル番号順
+  function skillSummary(charms, DATA) {
+    const cnt = new Map(), mx = new Map();
+    for (const c of charms) for (const [s, p] of plus(c)) {
+      cnt.set(s, (cnt.get(s) || 0) + 1);
+      mx.set(s, Math.max(mx.get(s) || 0, p));
+    }
+    return DATA.skills.filter(s => cnt.has(s)).map(s => ({ s, n: cnt.get(s), max: mx.get(s) }));
+  }
+
+  // ---- CHARM.csv（Shift JIS, CRLF）----
+  function charmCsvText(charms) {
+    return charms.map(c => [c.kind, c.slot, ...c.S.flat()].join(',') + '\r\n').join('');
+  }
+  function encodeSjis(text, DATA) {
+    const out = [];
+    for (const ch of text) {
+      const code = ch.codePointAt(0);
+      if (code < 0x80) { out.push(code); continue; }
+      const b = DATA.sjis[ch];
+      if (!b) throw new GosekiError(`「${ch}」をShift JISに変換できなかった。`);
+      out.push(...b);
+    }
+    return new Uint8Array(out);
+  }
+
+  // ---- NEW 判定用のキー ----
+  const charmKey = c => [c.kind, c.slot, ...c.S.flat()].join(',');
+  // 前回のキー一覧と比べて、増えたものの i を返す（同じ護石が増えた分は、後ろのものをNEWにする）
+  function newSet(charms, prevKeys) {
+    const left = new Map();
+    for (const k of prevKeys) left.set(k, (left.get(k) || 0) + 1);
+    const out = new Set();
+    for (const c of charms) {
+      const k = charmKey(c), n = left.get(k) || 0;
+      if (n > 0) left.set(k, n - 1); else out.add(c.i);
+    }
+    return out;
+  }
+  // CHARM.csv（前回分）の中身からキー一覧を作る
+  function keysFromCsv(text) {
+    return text.split(/\r?\n/).map(l => l.trim()).filter(l => l && !l.startsWith('#'));
+  }
+
+  return {
+    SYSTEM_SIZE, GosekiError, readSlots, readCharms, decoTable, craftable, judgeAll,
+    skillSummary, charmCsvText, encodeSjis, charmKey, newSet, keysFromCsv, fmt, sign,
+  };
+})();
+if (typeof module !== 'undefined') module.exports = GosekiCore;
+
+</script>
+<script>
+// 画面まわり。中身の判定は GosekiCore にある。
+(() => {
+  const C = GosekiCore;
+  const $ = id => document.getElementById(id);
+  const esc = s => String(s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+
+  const st = {
+    bytes: null, slots: [], slot: null, charms: [], hr: 7, x: new Set(),
+    res: [], newIds: new Set(), baseline: null, baselineLabel: '', storageOk: true,
+    gone: new Set(), // 売却・マカ錬金で処分済みにした護石の i
+  };
+
+  // ---- localStorage（file:// では使えないことがあるので全部 try/catch）----
+  const store = {
+    get(k) { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : null; } catch (e) { st.storageOk = false; return null; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch (e) { st.storageOk = false; return false; } },
+  };
+  try { localStorage.getItem('goseki.test'); } catch (e) { st.storageOk = false; }
+
+  function showError(msg) {
+    const el = $('error');
+    el.textContent = msg; el.hidden = !msg;
+    if (msg) $('main').hidden = true;
+  }
+
+  // ---- ファイル読み込み ----
+  async function loadSystem(file) {
+    showError('');
+    $('filename').textContent = file ? `${file.name}（${file.size.toLocaleString()}バイト）` : '';
+    try {
+      const buf = new Uint8Array(await file.arrayBuffer());
+      const slots = C.readSlots(buf);
+      const used = slots.filter(s => s.used);
+      if (!used.length) throw new C.GosekiError('セーブデータ1〜3が全部空いてる（キャラがいない）みたい。キャラのいるセーブの system を入れてね。');
+      st.bytes = buf; st.slots = slots;
+      const sel = $('charsel');
+      sel.innerHTML = slots.map(s => `<option value="${s.n}"${s.used ? '' : ' disabled'}>セーブデータ${s.n}：${s.used ? esc(s.name || '（名前なし）') + ' HR' + s.hr : '（空き）'}</option>`).join('');
+      $('charsel-wrap').hidden = used.length < 2;
+      selectSlot(slots[0].used ? 1 : used[0].n);
+    } catch (e) {
+      st.bytes = null;
+      showError(e instanceof C.GosekiError ? e.message : `読み込みに失敗した：${e.message}`);
+    }
+  }
+
+  function selectSlot(n) {
+    showError('');
+    try {
+      const slot = st.slots[n - 1];
+      const charms = C.readCharms(st.bytes, slot, DATA);
+      if (!charms.length) throw new C.GosekiError(`セーブデータ${n}の装備ボックスに護石が1個もなかった。`);
+      st.slot = slot; st.charms = charms;
+      $('charsel').value = String(n);
+      $('charinfo').textContent = `セーブデータ${n}：${slot.name || '（名前なし）'}（HR${slot.hr}）`;
+      setupHr(slot.hr);
+      setupNew();
+      setupGone();
+      st.x = new Set();
+      $('main').hidden = false;
+      rejudge();
+    } catch (e) {
+      showError(e instanceof C.GosekiError ? e.message : `読み込みに失敗した：${e.message}`);
+    }
+  }
+
+  function setupHr(saveHr) {
+    const max = Math.max(...DATA.decos.filter(d => d.hr < 99).map(d => d.hr));
+    const opts = [];
+    for (let h = 1; h <= max; h++) opts.push(`<option value="${h}">HR${h}まで</option>`);
+    opts.push('<option value="99">全部</option>');
+    $('hrsel').innerHTML = opts.join('');
+    st.hr = Math.min(Math.max(saveHr || 1, 1), max);
+    $('hrsel').value = String(st.hr);
+  }
+
+  // ---- NEW（前回から増えた護石）----
+  const histKey = () => `goseki.v1.history.slot${st.slot.n}`;
+  const sameKeys = (a, b) => a.length === b.length && [...a].sort().join('\n') === [...b].sort().join('\n');
+  function setupNew() {
+    const keys = st.charms.map(C.charmKey);
+    const now = new Date().toISOString();
+    const h = store.get(histKey()) || {};
+    let base;
+    if (h.cur && sameKeys(h.cur.keys, keys)) base = h.prev || null; // 同じセーブを入れ直したときは前回の比較を続ける
+    else { base = h.cur || null; store.set(histKey(), { prev: base, cur: { keys, at: now } }); }
+    st.baseline = base ? base.keys : null;
+    st.baselineLabel = base ? `前回（${new Date(base.at).toLocaleString('ja-JP')}、${base.keys.length}個）` : '';
+  }
+  function updateNewInfo() {
+    st.newIds = st.baseline ? C.newSet(st.charms, st.baseline) : new Set();
+    let t;
+    if (st.baseline) t = `${st.baselineLabel}から増えた護石：<b>${st.newIds.size}個</b>（NEW）`;
+    else if (st.storageOk) t = '初めて（またはこのブラウザで初めて）なので NEW はなし。次回から前回との差に NEW がつくよ。';
+    else t = 'このブラウザでは前回の記録を残せないみたい。前回保存した CHARM.csv を入れれば NEW がつくよ。';
+    $('newinfo').innerHTML = t;
+  }
+  async function loadPrevCsv(file) {
+    try {
+      const buf = await file.arrayBuffer();
+      const text = new TextDecoder('shift_jis').decode(buf);
+      st.baseline = C.keysFromCsv(text);
+      st.baselineLabel = `前回の CHARM.csv「${file.name}」（${st.baseline.length}個）`;
+      render();
+    } catch (e) {
+      alert(`CHARM.csv を読めなかった：${e.message}`);
+    }
+  }
+
+  // ---- 処分済み（売却・マカ錬金）----
+  // 印は「場所と中身」の組で覚える。取り直した system にその護石がもうなければ、印は自然に消える
+  const goneKey = () => `goseki.v1.gone.slot${st.slot.n}`;
+  const goneId = c => `${c.i}|${C.charmKey(c)}`;
+  function setupGone() {
+    const saved = new Set(store.get(goneKey()) || []);
+    st.gone = new Set(st.charms.filter(c => saved.has(goneId(c))).map(c => c.i));
+    saveGone();
+  }
+  function saveGone() {
+    store.set(goneKey(), st.charms.filter(c => st.gone.has(c.i)).map(goneId));
+  }
+  function toggleGone(i) {
+    if (st.gone.has(i)) st.gone.delete(i); else st.gone.add(i);
+    saveGone();
+    rejudge();
+  }
+  const live = () => st.charms.filter(c => !st.gone.has(c.i));
+
+  // ---- 判定と表示 ----
+  // 処分済みの護石は無いものとして判定し、一覧の最後に灰色で出す
+  function rejudge() {
+    const res = C.judgeAll(live(), DATA, { hr: st.hr, x: st.x });
+    for (const c of st.charms) {
+      if (!st.gone.has(c.i)) continue;
+      res.push({ j: '処分済み', kind: c.kind, slot: c.slot, S: c.S, why: '売却・マカ錬金で処分済み', rule: 'gone',
+        other: '', page: Math.floor(c.i / 100) + 1, no: c.i % 100 + 1, i: c.i, deco: c.deco });
+    }
+    st.res = res;
+    render();
+  }
+
+  function skillCell(r) {
+    return r.S.map(([s, p]) => {
+      const cls = [p < 0 ? 'neg' : '', p > 0 && st.x.has(s) ? 'xs' : ''].join(' ').trim();
+      return `<span class="${cls}">${esc(s)}${C.sign(p)}</span>`;
+    }).join('<br>');
+  }
+
+  function render() {
+    updateNewInfo();
+    const cnt = { '残す': 0, 'キープ': 0, 'いらない': 0, '処分済み': 0 };
+    for (const r of st.res) cnt[r.j]++;
+    $('summary').innerHTML =
+      `<span class="chip">護石 <b>${st.res.length - cnt['処分済み']}</b>個</span>` +
+      ['いらない', 'キープ', '残す'].map(j => `<span class="chip"><span class="j j-${j}">${j}</span> <b>${cnt[j]}</b></span>`).join('') +
+      (cnt['処分済み'] ? `<span class="chip"><span class="j j-処分済み">処分済み</span> <b>${cnt['処分済み']}</b>（判定と CHARM.csv から外してる）</span>` : '') +
+      (cnt['処分済み'] && !st.storageOk ? '<span class="chip">⚠ このブラウザでは処分済みの印を覚えられないので、閉じると消えるよ</span>' : '') +
+      (st.x.size ? `<span class="chip">× ${st.x.size}スキル</span>` : '');
+
+    // スキルの絞り込み候補（手持ちに出てくるスキル）
+    const fs = $('fs'), cur = fs.value;
+    const names = DATA.skills.filter(s => st.charms.some(c => c.S.some(t => t[0] === s)));
+    fs.innerHTML = '<option value="">すべて</option>' + names.map(s => `<option${s === cur ? ' selected' : ''}>${esc(s)}</option>`).join('');
+
+    const fj = $('fj').value, fsv = fs.value, fnew = $('fnew').checked;
+    const rows = st.res.filter(r => (!fj || r.j === fj) && (!fsv || r.S.some(t => t[0] === fsv)) && (!fnew || st.newIds.has(r.i)));
+    $('shown').textContent = `${rows.length}件表示`;
+    $('tbl').tBodies[0].innerHTML = rows.map(r => {
+      let why = esc(r.why);
+      if (r.rule === 'deco') why += '<span class="sub">※装飾品のおまけのマイナスは計算に入れていない</span>';
+      const gone = r.j === '処分済み';
+      return `<tr class="${gone ? 'gone' : ''}">
+        <td><span class="j j-${r.j}">${r.j}</span>${st.newIds.has(r.i) ? '<span class="new">NEW</span>' : ''}</td>
+        <td class="nw">${esc(r.kind)}</td>
+        <td class="num">${r.slot}</td>
+        <td>${skillCell(r)}</td>
+        <td class="num">${r.page}ページ ${r.no}番</td>
+        <td class="why">${why}</td>
+        <td class="other">${esc(r.other)}</td>
+        <td><button class="small" data-gone="${r.i}" title="${gone ? '処分済みの印を外して、判定に戻す' : 'ゲームで売った・マカ錬金に入れたので、無いものとして扱う'}">${gone ? '戻す' : '処分済みに'}</button></td>
+      </tr>`;
+    }).join('');
+
+    const sum = C.skillSummary(live(), DATA);
+    $('sktbl').tBodies[0].innerHTML = sum.map(({ s, n, max }) => `<tr class="${st.x.has(s) ? 'x' : ''}">
+        <td><input type="checkbox" data-s="${esc(s)}"${st.x.has(s) ? ' checked' : ''}></td>
+        <td class="sn">${esc(s)}</td><td class="num">${n}</td><td class="num">+${max}</td></tr>`).join('');
+  }
+
+  // ---- CHARM.csv の保存 ----
+  async function saveCsv() {
+    let bytes;
+    try { bytes = C.encodeSjis(C.charmCsvText(live()), DATA); }
+    catch (e) { alert(e.message); return; }
+    if (window.showSaveFilePicker) {
+      try {
+        const h = await window.showSaveFilePicker({ suggestedName: 'CHARM.csv', types: [{ description: 'CSV', accept: { 'text/csv': ['.csv'] } }] });
+        const w = await h.createWritable(); await w.write(bytes); await w.close();
+        return;
+      } catch (e) {
+        if (e && e.name === 'AbortError') return;
+        // 使えない環境ではふつうのダウンロードにする
+      }
+    }
+    const url = URL.createObjectURL(new Blob([bytes], { type: 'text/csv' }));
+    const a = document.createElement('a');
+    a.href = url; a.download = 'CHARM.csv';
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 10000);
+  }
+
+  // ---- イベント ----
+  $('sysfile').addEventListener('change', e => { const f = e.target.files[0]; if (f) loadSystem(f); e.target.value = ''; });
+  $('prevfile').addEventListener('change', e => { const f = e.target.files[0]; if (f) loadPrevCsv(f); e.target.value = ''; });
+  const drop = $('drop');
+  ['dragenter', 'dragover'].forEach(t => document.addEventListener(t, e => { e.preventDefault(); drop.classList.add('over'); }));
+  ['dragleave', 'drop'].forEach(t => document.addEventListener(t, e => { e.preventDefault(); drop.classList.remove('over'); }));
+  document.addEventListener('drop', e => { const f = e.dataTransfer.files[0]; if (f) loadSystem(f); });
+  $('charsel').addEventListener('change', e => selectSlot(Number(e.target.value)));
+  $('hrsel').addEventListener('change', e => { st.hr = Number(e.target.value); rejudge(); });
+  $('savecsv').addEventListener('click', saveCsv);
+  ['fj', 'fs', 'fnew'].forEach(id => $(id).addEventListener('change', render));
+  $('sktbl').addEventListener('change', e => {
+    const s = e.target.dataset.s; if (!s) return;
+    if (e.target.checked) st.x.add(s); else st.x.delete(s);
+    rejudge();
+  });
+  $('tbl').addEventListener('click', e => {
+    const b = e.target.closest('button[data-gone]'); if (!b) return;
+    toggleGone(Number(b.dataset.gone));
+  });
+  $('clearx').addEventListener('click', () => { st.x.clear(); rejudge(); });
+
+  // 動作確認用
+  window.__goseki = { st, rejudge, toggleGone };
+})();
+
+</script>
+</body>
+</html>
