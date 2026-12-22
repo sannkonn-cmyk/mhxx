@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>護石仕分けツール（MHXX）</title>
+<style>
+/*@STYLE@*/
+</style>
+</head>
+<body>
+<header>
+  <h1>護石仕分けツール <small>MHXX 3DS版</small></h1>
+  <p class="lead">Checkpointでバックアップした <code>system</code> を入れると、頑シミュ用の <code>CHARM.csv</code> と仕分け一覧ができるよ。<code>system</code> は読むだけで、書き換えないよ。</p>
+</header>
+
+<section id="drop" class="drop">
+  <label class="filebtn">system を選ぶ<input type="file" id="sysfile" hidden></label>
+  <span>またはここにドラッグ＆ドロップ</span>
+  <span id="filename" class="muted"></span>
+</section>
+
+<div id="error" class="error" hidden></div>
+
+<main id="main" hidden>
+  <section class="bar">
+    <span id="charsel-wrap" hidden>キャラ <select id="charsel"></select></span>
+    <span id="charinfo"></span>
+    <label>装飾品を作れる範囲 <select id="hrsel"></select></label>
+    <button id="savecsv" class="primary">CHARM.csv を保存</button>
+  </section>
+  <p class="note">頑シミュのフォルダにある <code>CHARM.csv</code> に上書きしてね（Shift JIS・CRLF、セーブ内の順）。装飾品の範囲は「村★9までの装飾品＋選んだHRまでの装飾品」。</p>
+
+  <div class="warn">⚠ 装備中・マイセットで使っている護石は見分けられない。「いらない」でも、<b>売る前にゲーム内で確認</b>してね。</div>
+
+  <section id="summary" class="summary"></section>
+  <p class="note">ゲームで売った・マカ錬金に入れた護石は、行の「処分済みに」を押すと、無いものとして判定し直して CHARM.csv からも外すよ。印はブラウザに覚えておいて、system を取り直してその護石がなくなっていれば自然に消える。</p>
+
+  <section id="newbar" class="newbar">
+    <span id="newinfo"></span>
+    <label class="filebtn small">前回の CHARM.csv と比べる<input type="file" id="prevfile" accept=".csv" hidden></label>
+  </section>
+
+  <div class="cols">
+    <section class="list">
+      <div class="filters">
+        <label>判定 <select id="fj"><option value="">すべて</option><option>いらない</option><option>キープ</option><option>残す</option><option>処分済み</option></select></label>
+        <label>スキル <select id="fs"><option value="">すべて</option></select></label>
+        <label><input type="checkbox" id="fnew"> NEWだけ</label>
+        <span id="shown" class="muted"></span>
+      </div>
+      <table id="tbl">
+        <thead><tr><th>判定</th><th>種類</th><th>スロ</th><th>スキル</th><th>場所</th><th>理由</th><th>勝っている護石</th><th>処分</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </section>
+    <aside class="skills">
+      <h2>スキル一覧</h2>
+      <p class="note">使わないスキルに × をつけると、その場で判定し直すよ。×のスキルは「残す」の理由に数えない（装飾品がはまっている護石は残す）。</p>
+      <p id="xinfo" class="note"></p>
+      <div class="xbtns">
+        <button id="clearx" class="small">× を全部外す</button>
+        <button id="savex" class="small">× を書き出す</button>
+        <label class="filebtn small">× を読み込む<input type="file" id="xfile" accept=".txt" hidden></label>
+      </div>
+      <p id="xmsg" class="note" role="status"></p>
+      <table id="sktbl">
+        <thead><tr><th>×</th><th>スキル</th><th>個数</th><th>最高</th></tr></thead>
+        <tbody></tbody>
+      </table>
+    </aside>
+  </div>
+</main>
+
+<script>
+/*@DATA@*/
+</script>
+<script>
+/*@CORE@*/
+</script>
+<script>
+/*@APP@*/
+</script>
+</body>
+</html>
