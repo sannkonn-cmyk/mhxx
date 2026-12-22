@@ -67,6 +67,7 @@ td.num { text-align: right; white-space: nowrap; }
 .why { font-size: 12px; }
 .sub { display: block; color: var(--muted); font-size: 11px; }
 .other { font-size: 12px; color: #444; }
+.xbtns { display: flex; gap: 6px; flex-wrap: wrap; }
 #sktbl td, #sktbl th { padding: 3px 5px; }
 #sktbl tr.x td { color: var(--muted); }
 #sktbl tr.x td.sn { text-decoration: line-through; }
@@ -126,7 +127,13 @@ tr.gone td:nth-child(4) span { text-decoration: line-through; }
     <aside class="skills">
       <h2>スキル一覧</h2>
       <p class="note">使わないスキルに × をつけると、その場で判定し直すよ。×のスキルは「残す」の理由に数えない（装飾品がはまっている護石は残す）。</p>
-      <button id="clearx" class="small">× を全部外す</button>
+      <p id="xinfo" class="note"></p>
+      <div class="xbtns">
+        <button id="clearx" class="small">× を全部外す</button>
+        <button id="savex" class="small">× を書き出す</button>
+        <label class="filebtn small">× を読み込む<input type="file" id="xfile" accept=".txt" hidden></label>
+      </div>
+      <p id="xmsg" class="note" role="status"></p>
       <table id="sktbl">
         <thead><tr><th>×</th><th>スキル</th><th>個数</th><th>最高</th></tr></thead>
         <tbody></tbody>
@@ -421,7 +428,6 @@ if (typeof module !== 'undefined') module.exports = GosekiCore;
       setupHr(slot.hr);
       setupNew();
       setupGone();
-      st.x = new Set();
       $('main').hidden = false;
       rejudge();
     } catch (e) {
@@ -491,6 +497,41 @@ if (typeof module !== 'undefined') module.exports = GosekiCore;
   }
   const live = () => st.charms.filter(c => !st.gone.has(c.i));
 
+  // ---- ×（使わないスキル）の記憶とファイル ----
+  // ×の一覧はセーブデータ1〜3で共通。手持ちにないスキルの×も消さずに持っておく
+  const X_KEY = 'goseki.v1.x';
+  const X_HEAD = '# 護石仕分けツール ×の一覧';
+  const knownSkills = names => DATA.skills.filter(s => names.includes(s));
+  function restoreX() {
+    const saved = store.get(X_KEY);
+    st.x = new Set(Array.isArray(saved) ? knownSkills(saved) : []);
+  }
+  function xChanged() {
+    store.set(X_KEY, knownSkills([...st.x]));
+    $('xmsg').textContent = '';
+    rejudge();
+  }
+  function saveXFile() {
+    const lines = [X_HEAD, ...knownSkills([...st.x])];
+    // 先頭のBOMは、メモ帳などで文字化けしないようにするため
+    return saveFile(new TextEncoder().encode('\uFEFF' + lines.join('\r\n') + '\r\n'), 'goseki_x.txt', 'テキスト', 'text/plain', '.txt');
+  }
+  async function loadXFile(file) {
+    try {
+      const lines = new TextDecoder('utf-8').decode(await file.arrayBuffer()).split(/\r?\n/).map(l => l.trim()).filter(l => l);
+      if (lines[0] !== X_HEAD) throw new Error('このツールで書き出した×の一覧ではないみたい。');
+      const names = [...new Set(lines.filter(l => !l.startsWith('#')))];
+      const known = knownSkills(names), unknown = names.filter(s => !known.includes(s));
+      if (names.length && !known.length) throw new Error('知っているスキル名が1つもなかった。');
+      st.x = new Set(known);
+      xChanged();
+      $('xmsg').textContent = `「${file.name}」の× ${known.length}スキルに置き換えたよ。` +
+        (unknown.length ? `分からない名前は飛ばした：${unknown.join('、')}` : '');
+    } catch (e) {
+      alert(`×の一覧を読めなかった（今の×はそのまま）：${e.message}`);
+    }
+  }
+
   // ---- 判定と表示 ----
   // 処分済みの護石は無いものとして判定し、一覧の最後に灰色で出す
   function rejudge() {
@@ -546,20 +587,28 @@ if (typeof module !== 'undefined') module.exports = GosekiCore;
       </tr>`;
     }).join('');
 
+    $('xinfo').textContent = st.storageOk
+      ? '×はこのブラウザに覚えておくよ。'
+      : '⚠ このブラウザでは×を覚えられないみたい。閉じる前に書き出して、次に開いたとき読み込んでね。';
     const sum = C.skillSummary(live(), DATA);
+    // 手持ちにないスキルの×も、外せるように最後に出す
+    for (const s of knownSkills([...st.x])) if (!sum.some(t => t.s === s)) sum.push({ s, n: 0, max: 0 });
     $('sktbl').tBodies[0].innerHTML = sum.map(({ s, n, max }) => `<tr class="${st.x.has(s) ? 'x' : ''}">
         <td><input type="checkbox" data-s="${esc(s)}"${st.x.has(s) ? ' checked' : ''}></td>
-        <td class="sn">${esc(s)}</td><td class="num">${n}</td><td class="num">+${max}</td></tr>`).join('');
+        <td class="sn">${esc(s)}</td><td class="num">${n}</td><td class="num">${n ? '+' + max : '-'}</td></tr>`).join('');
   }
 
-  // ---- CHARM.csv の保存 ----
+  // ---- ファイルの保存 ----
   async function saveCsv() {
     let bytes;
     try { bytes = C.encodeSjis(C.charmCsvText(live()), DATA); }
     catch (e) { alert(e.message); return; }
+    await saveFile(bytes, 'CHARM.csv', 'CSV', 'text/csv', '.csv');
+  }
+  async function saveFile(bytes, name, description, mime, ext) {
     if (window.showSaveFilePicker) {
       try {
-        const h = await window.showSaveFilePicker({ suggestedName: 'CHARM.csv', types: [{ description: 'CSV', accept: { 'text/csv': ['.csv'] } }] });
+        const h = await window.showSaveFilePicker({ suggestedName: name, types: [{ description, accept: { [mime]: [ext] } }] });
         const w = await h.createWritable(); await w.write(bytes); await w.close();
         return;
       } catch (e) {
@@ -567,9 +616,9 @@ if (typeof module !== 'undefined') module.exports = GosekiCore;
         // 使えない環境ではふつうのダウンロードにする
       }
     }
-    const url = URL.createObjectURL(new Blob([bytes], { type: 'text/csv' }));
+    const url = URL.createObjectURL(new Blob([bytes], { type: mime }));
     const a = document.createElement('a');
-    a.href = url; a.download = 'CHARM.csv';
+    a.href = url; a.download = name;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 10000);
   }
@@ -588,13 +637,17 @@ if (typeof module !== 'undefined') module.exports = GosekiCore;
   $('sktbl').addEventListener('change', e => {
     const s = e.target.dataset.s; if (!s) return;
     if (e.target.checked) st.x.add(s); else st.x.delete(s);
-    rejudge();
+    xChanged();
   });
   $('tbl').addEventListener('click', e => {
     const b = e.target.closest('button[data-gone]'); if (!b) return;
     toggleGone(Number(b.dataset.gone));
   });
-  $('clearx').addEventListener('click', () => { st.x.clear(); rejudge(); });
+  $('clearx').addEventListener('click', () => { st.x.clear(); xChanged(); });
+  $('savex').addEventListener('click', saveXFile);
+  $('xfile').addEventListener('change', e => { const f = e.target.files[0]; if (f) loadXFile(f); e.target.value = ''; });
+
+  restoreX();
 
   // 動作確認用
   window.__goseki = { st, rejudge, toggleGone };

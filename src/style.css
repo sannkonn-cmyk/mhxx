@@ -60,6 +60,7 @@ td.num { text-align: right; white-space: nowrap; }
 .why { font-size: 12px; }
 .sub { display: block; color: var(--muted); font-size: 11px; }
 .other { font-size: 12px; color: #444; }
+.xbtns { display: flex; gap: 6px; flex-wrap: wrap; }
 #sktbl td, #sktbl th { padding: 3px 5px; }
 #sktbl tr.x td { color: var(--muted); }
 #sktbl tr.x td.sn { text-decoration: line-through; }

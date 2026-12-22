@@ -55,7 +55,6 @@
       setupHr(slot.hr);
       setupNew();
       setupGone();
-      st.x = new Set();
       $('main').hidden = false;
       rejudge();
     } catch (e) {
@@ -125,6 +124,41 @@
   }
   const live = () => st.charms.filter(c => !st.gone.has(c.i));
 
+  // ---- ×（使わないスキル）の記憶とファイル ----
+  // ×の一覧はセーブデータ1〜3で共通。手持ちにないスキルの×も消さずに持っておく
+  const X_KEY = 'goseki.v1.x';
+  const X_HEAD = '# 護石仕分けツール ×の一覧';
+  const knownSkills = names => DATA.skills.filter(s => names.includes(s));
+  function restoreX() {
+    const saved = store.get(X_KEY);
+    st.x = new Set(Array.isArray(saved) ? knownSkills(saved) : []);
+  }
+  function xChanged() {
+    store.set(X_KEY, knownSkills([...st.x]));
+    $('xmsg').textContent = '';
+    rejudge();
+  }
+  function saveXFile() {
+    const lines = [X_HEAD, ...knownSkills([...st.x])];
+    // 先頭のBOMは、メモ帳などで文字化けしないようにするため
+    return saveFile(new TextEncoder().encode('\uFEFF' + lines.join('\r\n') + '\r\n'), 'goseki_x.txt', 'テキスト', 'text/plain', '.txt');
+  }
+  async function loadXFile(file) {
+    try {
+      const lines = new TextDecoder('utf-8').decode(await file.arrayBuffer()).split(/\r?\n/).map(l => l.trim()).filter(l => l);
+      if (lines[0] !== X_HEAD) throw new Error('このツールで書き出した×の一覧ではないみたい。');
+      const names = [...new Set(lines.filter(l => !l.startsWith('#')))];
+      const known = knownSkills(names), unknown = names.filter(s => !known.includes(s));
+      if (names.length && !known.length) throw new Error('知っているスキル名が1つもなかった。');
+      st.x = new Set(known);
+      xChanged();
+      $('xmsg').textContent = `「${file.name}」の× ${known.length}スキルに置き換えたよ。` +
+        (unknown.length ? `分からない名前は飛ばした：${unknown.join('、')}` : '');
+    } catch (e) {
+      alert(`×の一覧を読めなかった（今の×はそのまま）：${e.message}`);
+    }
+  }
+
   // ---- 判定と表示 ----
   // 処分済みの護石は無いものとして判定し、一覧の最後に灰色で出す
   function rejudge() {
@@ -180,20 +214,28 @@
       </tr>`;
     }).join('');
 
+    $('xinfo').textContent = st.storageOk
+      ? '×はこのブラウザに覚えておくよ。'
+      : '⚠ このブラウザでは×を覚えられないみたい。閉じる前に書き出して、次に開いたとき読み込んでね。';
     const sum = C.skillSummary(live(), DATA);
+    // 手持ちにないスキルの×も、外せるように最後に出す
+    for (const s of knownSkills([...st.x])) if (!sum.some(t => t.s === s)) sum.push({ s, n: 0, max: 0 });
     $('sktbl').tBodies[0].innerHTML = sum.map(({ s, n, max }) => `<tr class="${st.x.has(s) ? 'x' : ''}">
         <td><input type="checkbox" data-s="${esc(s)}"${st.x.has(s) ? ' checked' : ''}></td>
-        <td class="sn">${esc(s)}</td><td class="num">${n}</td><td class="num">+${max}</td></tr>`).join('');
+        <td class="sn">${esc(s)}</td><td class="num">${n}</td><td class="num">${n ? '+' + max : '-'}</td></tr>`).join('');
   }
 
-  // ---- CHARM.csv の保存 ----
+  // ---- ファイルの保存 ----
   async function saveCsv() {
     let bytes;
     try { bytes = C.encodeSjis(C.charmCsvText(live()), DATA); }
     catch (e) { alert(e.message); return; }
+    await saveFile(bytes, 'CHARM.csv', 'CSV', 'text/csv', '.csv');
+  }
+  async function saveFile(bytes, name, description, mime, ext) {
     if (window.showSaveFilePicker) {
       try {
-        const h = await window.showSaveFilePicker({ suggestedName: 'CHARM.csv', types: [{ description: 'CSV', accept: { 'text/csv': ['.csv'] } }] });
+        const h = await window.showSaveFilePicker({ suggestedName: name, types: [{ description, accept: { [mime]: [ext] } }] });
         const w = await h.createWritable(); await w.write(bytes); await w.close();
         return;
       } catch (e) {
@@ -201,9 +243,9 @@
         // 使えない環境ではふつうのダウンロードにする
       }
     }
-    const url = URL.createObjectURL(new Blob([bytes], { type: 'text/csv' }));
+    const url = URL.createObjectURL(new Blob([bytes], { type: mime }));
     const a = document.createElement('a');
-    a.href = url; a.download = 'CHARM.csv';
+    a.href = url; a.download = name;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 10000);
   }
@@ -222,13 +264,17 @@
   $('sktbl').addEventListener('change', e => {
     const s = e.target.dataset.s; if (!s) return;
     if (e.target.checked) st.x.add(s); else st.x.delete(s);
-    rejudge();
+    xChanged();
   });
   $('tbl').addEventListener('click', e => {
     const b = e.target.closest('button[data-gone]'); if (!b) return;
     toggleGone(Number(b.dataset.gone));
   });
-  $('clearx').addEventListener('click', () => { st.x.clear(); rejudge(); });
+  $('clearx').addEventListener('click', () => { st.x.clear(); xChanged(); });
+  $('savex').addEventListener('click', saveXFile);
+  $('xfile').addEventListener('change', e => { const f = e.target.files[0]; if (f) loadXFile(f); e.target.value = ''; });
+
+  restoreX();
 
   // 動作確認用
   window.__goseki = { st, rejudge, toggleGone };

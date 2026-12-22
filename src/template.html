@@ -57,7 +57,13 @@
     <aside class="skills">
       <h2>スキル一覧</h2>
       <p class="note">使わないスキルに × をつけると、その場で判定し直すよ。×のスキルは「残す」の理由に数えない（装飾品がはまっている護石は残す）。</p>
-      <button id="clearx" class="small">× を全部外す</button>
+      <p id="xinfo" class="note"></p>
+      <div class="xbtns">
+        <button id="clearx" class="small">× を全部外す</button>
+        <button id="savex" class="small">× を書き出す</button>
+        <label class="filebtn small">× を読み込む<input type="file" id="xfile" accept=".txt" hidden></label>
+      </div>
+      <p id="xmsg" class="note" role="status"></p>
       <table id="sktbl">
         <thead><tr><th>×</th><th>スキル</th><th>個数</th><th>最高</th></tr></thead>
         <tbody></tbody>
