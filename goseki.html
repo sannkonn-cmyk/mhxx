@@ -29,6 +29,8 @@ code { background: #eceae3; padding: 0 4px; border-radius: 3px; }
   border: 2px dashed #bbb; border-radius: 8px; padding: 14px; background: #fff;
 }
 .drop.over { border-color: var(--accent); background: #eef4fc; }
+.lastbar { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: 10px 0; }
+.lastbar[hidden] { display: none; }
 .filebtn, button {
   display: inline-block; cursor: pointer; border: 1px solid #aaa; border-radius: 6px;
   padding: 6px 12px; background: #fff; font: inherit;
@@ -91,6 +93,11 @@ tr.gone td:nth-child(4) span { text-decoration: line-through; }
   <label class="filebtn">system を選ぶ<input type="file" id="sysfile" hidden></label>
   <span>またはここにドラッグ＆ドロップ</span>
   <span id="filename" class="muted"></span>
+</section>
+
+<section id="lastbar" class="lastbar" hidden>
+  <button id="openlast">前回のデータを開く</button>
+  <span id="lastinfo" class="muted"></span>
 </section>
 
 <div id="error" class="error" hidden></div>
@@ -383,7 +390,8 @@ if (typeof module !== 'undefined') module.exports = GosekiCore;
   const esc = s => String(s).replace(/[&<>"']/g, ch => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
 
   const st = {
-    bytes: null, slots: [], slot: null, charms: [], hr: 7, x: new Set(),
+    slots: [], // 各セーブデータの { n, used, name, hr, charms, err }
+    slot: null, charms: [], hr: 7, x: new Set(),
     res: [], newIds: new Set(), baseline: null, baselineLabel: '', storageOk: true,
     gone: new Set(), // 売却・マカ錬金で処分済みにした護石の i
   };
@@ -410,22 +418,61 @@ if (typeof module !== 'undefined') module.exports = GosekiCore;
       const slots = C.readSlots(buf);
       const used = slots.filter(s => s.used);
       if (!used.length) throw new C.GosekiError('セーブデータ1〜3が全部空いてる（キャラがいない）みたい。キャラのいるセーブの system を入れてね。');
-      st.bytes = buf; st.slots = slots;
-      const sel = $('charsel');
-      sel.innerHTML = slots.map(s => `<option value="${s.n}"${s.used ? '' : ' disabled'}>セーブデータ${s.n}：${s.used ? esc(s.name || '（名前なし）') + ' HR' + s.hr : '（空き）'}</option>`).join('');
-      $('charsel-wrap').hidden = used.length < 2;
-      selectSlot(slots[0].used ? 1 : used[0].n);
+      const read = slots.map(s => {
+        const o = { n: s.n, used: s.used, name: s.name, hr: s.hr, charms: [], err: '' };
+        if (s.used) try { o.charms = C.readCharms(buf, s, DATA); } catch (e) { if (!(e instanceof C.GosekiError)) throw e; o.err = e.message; }
+        return o;
+      });
+      if (read.some(s => s.charms.length)) store.set(LAST_KEY, { at: new Date().toISOString(), slots: read });
+      openSlots(read);
     } catch (e) {
-      st.bytes = null;
       showError(e instanceof C.GosekiError ? e.message : `読み込みに失敗した：${e.message}`);
+      setupLast();
     }
+  }
+
+  function openSlots(slots) {
+    st.slots = slots;
+    const used = slots.filter(s => s.used);
+    $('lastbar').hidden = true;
+    const sel = $('charsel');
+    sel.innerHTML = slots.map(s => `<option value="${s.n}"${s.used ? '' : ' disabled'}>セーブデータ${s.n}：${s.used ? esc(s.name || '（名前なし）') + ' HR' + s.hr : '（空き）'}</option>`).join('');
+    $('charsel-wrap').hidden = used.length < 2;
+    selectSlot(used[0].n);
+  }
+
+  // ---- 前回のデータ ----
+  // 一覧に必要な分（キャラ名・HR・護石）だけをブラウザに覚えておく。system そのものは保存しない
+  const LAST_KEY = 'goseki.v1.last';
+  function getLast() {
+    const d = store.get(LAST_KEY);
+    const okCharm = c => c && Number.isInteger(c.i) && DATA.kinds.includes(c.kind) && c.slot >= 0 && c.slot <= 3 &&
+      Array.isArray(c.S) && c.S.every(t => Array.isArray(t) && DATA.skills.includes(t[0]) && Number.isInteger(t[1]));
+    const good = d && !isNaN(new Date(d.at)) && Array.isArray(d.slots) && d.slots.length === 3 && d.slots.some(s => s && s.used) &&
+      d.slots.every((s, k) => s && s.n === k + 1 && Array.isArray(s.charms) && s.charms.every(okCharm));
+    return good ? d : null;
+  }
+  const lastWhen = d => new Date(d.at).toLocaleString('ja-JP');
+  function setupLast() {
+    const d = getLast();
+    $('lastbar').hidden = !d;
+    if (d) $('lastinfo').textContent = `${lastWhen(d)} に読み込んだもの（` +
+      d.slots.filter(s => s.used).map(s => `${s.name || '名前なし'}：護石${s.charms.length}個`).join('、') + '）';
+  }
+  function openLast() {
+    const d = getLast();
+    if (!d) { setupLast(); return; }
+    showError('');
+    $('filename').textContent = `前回のデータを表示中（${lastWhen(d)} に読み込んだもの）。護石が増えたら system を入れ直してね`;
+    openSlots(d.slots);
   }
 
   function selectSlot(n) {
     showError('');
     try {
       const slot = st.slots[n - 1];
-      const charms = C.readCharms(st.bytes, slot, DATA);
+      if (slot.err) throw new C.GosekiError(slot.err);
+      const charms = slot.charms;
       if (!charms.length) throw new C.GosekiError(`セーブデータ${n}の装備ボックスに護石が1個もなかった。`);
       st.slot = slot; st.charms = charms;
       $('charsel').value = String(n);
@@ -656,8 +703,10 @@ if (typeof module !== 'undefined') module.exports = GosekiCore;
   $('clearx').addEventListener('click', () => { st.x.clear(); xChanged(); });
   $('savex').addEventListener('click', saveXFile);
   $('xfile').addEventListener('change', e => { const f = e.target.files[0]; if (f) loadXFile(f); e.target.value = ''; });
+  $('openlast').addEventListener('click', openLast);
 
   restoreX();
+  setupLast();
 
   // 動作確認用
   window.__goseki = { st, rejudge, toggleGone };

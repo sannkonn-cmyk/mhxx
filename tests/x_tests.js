@@ -158,6 +158,48 @@ async function download(page, sel) {
     if (process.env.SHOT_MAX) { await page.setViewportSize({ width: 1300, height: 800 }); await page.screenshot({ path: process.env.SHOT_MAX }); }
   }
 
+  console.log('[前回のデータを開く]');
+  {
+    const page = await newPage();
+    const start = async () => { await page.goto('file://' + HTML); await page.evaluate(() => { delete window.showSaveFilePicker; }); };
+    await start();
+    ok(!(await page.isVisible('#lastbar')), '初回はボタンなし');
+    await open(page);
+    ok(!(await page.isVisible('#lastbar')), '一覧を開いている間はボタンなし');
+    const all1 = await result(page);
+    await page.selectOption('#charsel', '2');
+    const all2 = await result(page);
+    ok(all1 === none.res && all1 !== all2, 'セーブデータ1と2で中身が違う');
+    await page.selectOption('#charsel', '1');
+    await page.click(`#sktbl input[data-s="${picked[0]}"]`);
+    await page.click('#tbl button[data-gone]');
+    const before = await result(page);
+    const csv = (await download(page, '#savecsv')).buf;
+    await start();
+    ok(await page.isVisible('#openlast') && !(await page.isVisible('#main')), `開き直すとボタンが出る: ${await page.textContent('#lastinfo')}`);
+    if (process.env.SHOT_LAST) { await page.setViewportSize({ width: 1000, height: 300 }); await page.screenshot({ path: process.env.SHOT_LAST }); }
+    await page.click('#openlast');
+    ok(await page.isVisible('#main') && await result(page) === before, '×・処分済みも含めて同じ一覧が戻る');
+    ok((await download(page, '#savecsv')).buf.equals(csv), 'CHARM.csv もバイト一致');
+    ok(await page.evaluate(() => window.__goseki.st.newIds.size) === 0, 'NEW は増えない');
+    await page.click('#clearx');
+    await page.selectOption('#charsel', '2');
+    ok(await result(page) === all2, 'セーブデータ2にも切り替えられる');
+    // 違うファイルを入れてしまっても、前回のデータは残る
+    await start();
+    const bad = path.join(TMP, 'bad_system'); fs.writeFileSync(bad, 'x');
+    await page.setInputFiles('#sysfile', bad);
+    await page.waitForSelector('#error', { state: 'visible' });
+    ok(await page.isVisible('#openlast'), '違うファイルでエラーになっても前回のデータは残る');
+    await page.click('#openlast');
+    ok(await page.isVisible('#main') && !(await page.isVisible('#error')), 'そこから前回のデータを開ける');
+    for (const v of ['こわれた', '{}', '{"at":"2026-01-01","slots":[null,null,null]}']) {
+      await page.evaluate(x => localStorage.setItem('goseki.v1.last', x), v);
+      await start();
+      ok(!(await page.isVisible('#lastbar')), `記録が壊れていたらボタンを出さない: ${v}`);
+    }
+  }
+
   console.log('[保存できないブラウザ]');
   for (const [label, init] of [
     ['localStorage が使えない', () => Object.defineProperty(window, 'localStorage', { get() { throw new Error('denied'); } })],
@@ -165,6 +207,7 @@ async function download(page, sel) {
   ]) {
     const page = await newPage(init);
     await open(page);
+    ok(!(await page.isVisible('#lastbar')), `${label}: 前回のデータのボタンは出ない`);
     ok(/覚えられない/.test(await page.textContent('#xinfo')), `${label}: 案内が出る`);
     await page.click(`#sktbl input[data-s="${picked[0]}"]`);
     ok(same(await xs(page), [picked[0]]), `${label}: ×はつけられる`);
