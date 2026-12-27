@@ -172,10 +172,14 @@
     render();
   }
 
+  // 理論値：そのスキルが護石で出る最大値に届いているか（表示だけで、判定には使わない）
+  const isMax = ([s, p]) => p > 0 && p >= (DATA.smax[s] || Infinity);
+  const maxCount = r => r.S.filter(isMax).length;
+
   function skillCell(r) {
     return r.S.map(([s, p]) => {
-      const cls = [p < 0 ? 'neg' : '', p > 0 && st.x.has(s) ? 'xs' : ''].join(' ').trim();
-      return `<span class="${cls}">${esc(s)}${C.sign(p)}</span>`;
+      const cls = [p < 0 ? 'neg' : '', p > 0 && st.x.has(s) ? 'xs' : '', isMax([s, p]) ? 'mx' : ''].join(' ').trim();
+      return `<span class="${cls}">${isMax([s, p]) ? '★' : ''}${esc(s)}${C.sign(p)}</span>`;
     }).join('<br>');
   }
 
@@ -188,6 +192,7 @@
       ['いらない', 'キープ', '残す'].map(j => `<span class="chip"><span class="j j-${j}">${j}</span> <b>${cnt[j]}</b></span>`).join('') +
       (cnt['処分済み'] ? `<span class="chip"><span class="j j-処分済み">処分済み</span> <b>${cnt['処分済み']}</b>（判定と CHARM.csv から外してる）</span>` : '') +
       (cnt['処分済み'] && !st.storageOk ? '<span class="chip">⚠ このブラウザでは処分済みの印を覚えられないので、閉じると消えるよ</span>' : '') +
+      `<span class="chip"><span class="max">理論値</span> <b>${st.res.filter(r => r.j !== '処分済み' && maxCount(r)).length}</b></span>` +
       (st.x.size ? `<span class="chip">× ${st.x.size}スキル</span>` : '');
 
     // スキルの絞り込み候補（手持ちに出てくるスキル）
@@ -195,15 +200,15 @@
     const names = DATA.skills.filter(s => st.charms.some(c => c.S.some(t => t[0] === s)));
     fs.innerHTML = '<option value="">すべて</option>' + names.map(s => `<option${s === cur ? ' selected' : ''}>${esc(s)}</option>`).join('');
 
-    const fj = $('fj').value, fsv = fs.value, fnew = $('fnew').checked;
-    const rows = st.res.filter(r => (!fj || r.j === fj) && (!fsv || r.S.some(t => t[0] === fsv)) && (!fnew || st.newIds.has(r.i)));
+    const fj = $('fj').value, fsv = fs.value, fnew = $('fnew').checked, fmax = $('fmax').checked;
+    const rows = st.res.filter(r => (!fj || r.j === fj) && (!fsv || r.S.some(t => t[0] === fsv)) && (!fnew || st.newIds.has(r.i)) && (!fmax || maxCount(r)));
     $('shown').textContent = `${rows.length}件表示`;
     $('tbl').tBodies[0].innerHTML = rows.map(r => {
       let why = esc(r.why);
       if (r.rule === 'deco') why += '<span class="sub">※装飾品のおまけのマイナスは計算に入れていない</span>';
-      const gone = r.j === '処分済み';
-      return `<tr class="${gone ? 'gone' : ''}">
-        <td><span class="j j-${r.j}">${r.j}</span>${st.newIds.has(r.i) ? '<span class="new">NEW</span>' : ''}</td>
+      const gone = r.j === '処分済み', mx = maxCount(r);
+      return `<tr class="${gone ? 'gone' : mx ? 'mxrow' : ''}">
+        <td><span class="j j-${r.j}">${r.j}</span>${st.newIds.has(r.i) ? '<span class="new">NEW</span>' : ''}${mx ? `<span class="max">理論値${mx > 1 ? '×2' : ''}</span>` : ''}</td>
         <td class="nw">${esc(r.kind)}</td>
         <td class="num">${r.slot}</td>
         <td>${skillCell(r)}</td>
@@ -260,7 +265,7 @@
   $('charsel').addEventListener('change', e => selectSlot(Number(e.target.value)));
   $('hrsel').addEventListener('change', e => { st.hr = Number(e.target.value); rejudge(); });
   $('savecsv').addEventListener('click', saveCsv);
-  ['fj', 'fs', 'fnew'].forEach(id => $(id).addEventListener('change', render));
+  ['fj', 'fs', 'fnew', 'fmax'].forEach(id => $(id).addEventListener('change', render));
   $('sktbl').addEventListener('change', e => {
     const s = e.target.dataset.s; if (!s) return;
     if (e.target.checked) st.x.add(s); else st.x.delete(s);

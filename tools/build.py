@@ -32,7 +32,15 @@ for r in rows(DATA / 'MHXX_DECO.csv', 'utf-8-sig'):
 chars = sorted({ch for s in skills + kinds for ch in s if ord(ch) >= 0x80})
 sjis = {ch: list(ch.encode('cp932')) for ch in chars}
 
-data = dict(skills=skills, kinds=kinds, decos=decos, sjis=sjis)
+# スキルごとの理論値（お守りの種類とスキル1・2の位置を問わない最大値。護石に出ないスキルは入れない）
+smax = {}
+for r in rows(DATA / 'MHXX_CHARM_MAX.csv', 'utf-8'):
+    assert r[0] in skills and r[0] not in smax, r
+    smax[r[0]] = max(int(x or 0) for x in r[1:])
+assert len(smax) == len(skills), len(smax)
+smax = {s: v for s, v in smax.items() if v}
+
+data = dict(skills=skills, kinds=kinds, decos=decos, sjis=sjis, smax=smax)
 assert len(skills) == 204, len(skills)
 assert len(kinds) == 10, len(kinds)
 

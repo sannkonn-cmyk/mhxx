@@ -47,8 +47,10 @@
         <label>判定 <select id="fj"><option value="">すべて</option><option>いらない</option><option>キープ</option><option>残す</option><option>処分済み</option></select></label>
         <label>スキル <select id="fs"><option value="">すべて</option></select></label>
         <label><input type="checkbox" id="fnew"> NEWだけ</label>
+        <label><input type="checkbox" id="fmax"> 理論値だけ</label>
         <span id="shown" class="muted"></span>
       </div>
+      <p class="note">★と「理論値」は、そのスキルの値が護石で出る最大値の護石（スキル1・2の両方なら「理論値×2」）。スロット数は見ていない。仕分けの判定には影響しないよ。</p>
       <table id="tbl">
         <thead><tr><th>判定</th><th>種類</th><th>スロ</th><th>スキル</th><th>場所</th><th>理由</th><th>勝っている護石</th><th>処分</th></tr></thead>
         <tbody></tbody>

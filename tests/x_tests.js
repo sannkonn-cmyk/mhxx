@@ -137,6 +137,27 @@ async function download(page, sel) {
     }
   }
 
+  console.log('[理論値の強調]');
+  {
+    const page = await newPage();
+    await open(page);
+    // CSV を直接読んで、画面とは別に数える
+    const max = {};
+    for (const l of fs.readFileSync(path.join(ROOT, 'data', 'MHXX_CHARM_MAX.csv'), 'utf8').split('\n')) {
+      if (l && l[0] !== '#') { const [s, ...v] = l.split(','); max[s] = Math.max(...v.map(Number)); }
+    }
+    const S = await page.evaluate(() => window.__goseki.st.res.map(r => r.S));
+    const want = S.map(ss => ss.filter(([s, p]) => p > 0 && max[s] > 0 && p >= max[s]).length);
+    const got = await page.$$eval('#tbl tbody tr', trs => trs.map(t => t.querySelectorAll('.mx').length));
+    const n = want.filter(k => k).length, n2 = want.filter(k => k === 2).length;
+    ok(n > 0 && n < want.length && JSON.stringify(want) === JSON.stringify(got), `★の付き方がCSVと一致（${n}個、うち×2が${n2}個）`);
+    ok(await page.$$eval('#tbl .max', e => e.filter(x => x.textContent === '理論値×2').length) === n2, '「理論値×2」の数が一致');
+    await page.check('#fmax');
+    ok(await page.$$eval('#tbl tbody tr', t => t.length) === n, `「理論値だけ」で${n}行`);
+    ok(await result(page) === none.res, '判定は変わらない');
+    if (process.env.SHOT_MAX) { await page.setViewportSize({ width: 1300, height: 800 }); await page.screenshot({ path: process.env.SHOT_MAX }); }
+  }
+
   console.log('[保存できないブラウザ]');
   for (const [label, init] of [
     ['localStorage が使えない', () => Object.defineProperty(window, 'localStorage', { get() { throw new Error('denied'); } })],
